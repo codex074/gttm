@@ -3,10 +3,14 @@ import type { DerivedPortfolio } from '../utils/derive';
 interface DashboardScreenProps {
   d: DerivedPortfolio;
   yearFilter: string;
+  quarterFilter: string;
 }
 
-export function DashboardScreen({ d, yearFilter }: DashboardScreenProps) {
+export function DashboardScreen({ d, yearFilter, quarterFilter }: DashboardScreenProps) {
   const hasYear = yearFilter !== 'ทั้งหมด';
+  const hasQuarter = hasYear && quarterFilter !== 'ทั้งปี';
+  const scopeName = hasQuarter ? quarterFilter : 'ปีนี้';
+  const scopeCaption = hasQuarter ? `${quarterFilter} · พ.ศ. ${yearFilter}` : `ปี พ.ศ. ${yearFilter}`;
   return (
     <section>
       <div style={{
@@ -34,20 +38,28 @@ export function DashboardScreen({ d, yearFilter }: DashboardScreenProps) {
           <div style={{ fontSize: 13, fontWeight: 600, marginTop: 2, color: d.plColor }}>{d.plPctF} จากต้นทุน (ไม่รวมเงินสด)</div>
         </div>
         <div style={{ background: '#fff', borderRadius: 16, borderLeft: '6px solid #5DADE2', boxShadow: '0 4px 16px rgba(93,173,226,.18)', padding: '16px 18px' }}>
-          <div style={{ fontSize: 13, color: '#5A7D7A', fontWeight: 600 }}>◎ {hasYear ? 'เงินลงทุนในปีนี้' : 'เงินลงทุนสะสมทั้งหมด'}</div>
+          <div style={{ fontSize: 13, color: '#5A7D7A', fontWeight: 600 }}>◎ {hasYear ? `เงินลงทุนใน${scopeName}` : 'เงินลงทุนสะสมทั้งหมด'}</div>
           <div style={{ font: '700 28px Mitr,sans-serif', color: '#2E6E9E', marginTop: 4 }}>฿{hasYear ? d.investedScopedF : d.investedAllF}</div>
-          <div style={{ fontSize: 13, color: '#5A7D7A', marginTop: 2 }}>{hasYear ? `ปี พ.ศ. ${yearFilter}` : `≈ $${d.investedAllUSDF}`}</div>
+          <div style={{ fontSize: 13, color: '#5A7D7A', marginTop: 2 }}>{hasYear ? scopeCaption : `≈ $${d.investedAllUSDF}`}</div>
         </div>
         <div style={{ background: '#fff', borderRadius: 16, borderLeft: '6px solid #EF6C4A', boxShadow: '0 4px 16px rgba(239,108,74,.16)', padding: '16px 18px' }}>
-          <div style={{ fontSize: 13, color: '#5A7D7A', fontWeight: 600 }}>🪙 {hasYear ? 'รายได้ในปีนี้' : 'รายได้รับรู้แล้ว (ปันผล+ขาย)'}</div>
+          <div style={{ fontSize: 13, color: '#5A7D7A', fontWeight: 600 }}>🪙 {hasYear ? `รายได้ใน${scopeName}` : 'รายได้รับรู้แล้ว (ปันผล+ขาย)'}</div>
           <div style={{ font: '700 28px Mitr,sans-serif', color: '#D45233', marginTop: 4 }}>฿{hasYear ? d.realizedScopedF : d.realizedTotalF}</div>
-          <div style={{ fontSize: 13, color: '#5A7D7A', marginTop: 2 }}>{hasYear ? `ปันผลและกำไรขายในปี ${yearFilter}` : `ปันผลสุทธิ ฿${d.divTotalF} · กำไรขาย ฿${d.realizedF}`}</div>
+          <div style={{ fontSize: 13, color: '#5A7D7A', marginTop: 2 }}>{hasYear ? `ปันผลและกำไรขาย · ${scopeCaption}` : `ปันผลสุทธิ ฿${d.divTotalF} · กำไรขาย ฿${d.realizedF}`}</div>
         </div>
       </div>
 
       <div style={{ background: '#fff', borderRadius: 16, boxShadow: '0 4px 20px rgba(43,168,162,.10)', padding: '18px 20px', marginTop: 16 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          <div style={{ font: '600 17px Mitr,sans-serif', color: '#1E8C86' }}>📈 มูลค่าพอร์ตตามเวลา (฿)</div>
+          <div>
+            <div style={{ font: '600 17px Mitr,sans-serif', color: '#1E8C86' }}>📈 มูลค่าพอร์ตตามเวลา (฿)</div>
+            <div style={{ marginTop: 2, fontSize: 10.5, color: '#8AA8A5' }}>
+              {d.chart.historyMonthCount > 0
+                ? `ใช้ราคาปิดย้อนหลัง ${d.chart.historyMonthCount} เดือน (FX ปัจจุบัน)`
+                : 'ยังไม่มีราคาย้อนหลัง จึงประเมินจากราคาปัจจุบัน'}
+              {' · '}{d.chart.pointCount} จุดข้อมูล
+            </div>
+          </div>
           <div style={{ display: 'flex', gap: 14, marginLeft: 'auto', fontSize: 12.5, color: '#5A7D7A', alignItems: 'center' }}>
             <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <span style={{ width: 18, height: 4, borderRadius: 2, background: '#2BA8A2', display: 'inline-block' }} />มูลค่าพอร์ต
@@ -56,6 +68,15 @@ export function DashboardScreen({ d, yearFilter }: DashboardScreenProps) {
               <span style={{ width: 18, height: 0, borderTop: '3px dashed #5DADE2', display: 'inline-block' }} />เงินลงทุนสะสม
             </span>
           </div>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+          <span style={{
+            padding: '4px 10px', borderRadius: 999, background: '#E8F6F5', color: '#1E8C86',
+            font: '600 11px Mitr,sans-serif',
+          }}>{d.chart.periodLabel}</span>
+          <span style={{ marginLeft: 'auto', fontSize: 11.5, color: '#5A7D7A' }}>
+            จุดล่าสุด <strong style={{ color: '#17403D' }}>฿{d.chart.lastValueF}</strong>
+          </span>
         </div>
         <svg viewBox="0 0 660 250" style={{ width: '100%', height: 'auto', display: 'block', marginTop: 10 }}>
           {d.chart.yTicks.map((g, i) => (

@@ -64,3 +64,9 @@ input, select, button {
 .btn-save:hover {
   box-shadow: 0 6px 26px rgba(255,210,63,.55);
 }
+
+@media (max-width: 720px) {
+  .header-meta {
+    width: 100% !important;
+  }
+}

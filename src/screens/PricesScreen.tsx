@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import type { ExchangeRateResult } from '../services/exchangeRate';
 import { thDate, thDateTime } from '../utils/format';
-import type { DerivedPortfolio } from '../utils/derive';
+import type { DerivedPortfolio, PriceRowView } from '../utils/derive';
+import type { PortfolioState } from '../types';
 import { SymbolLogo } from '../components/SymbolLogo';
 
 interface PricesScreenProps {
@@ -11,6 +13,8 @@ interface PricesScreenProps {
   fxError: string;
   refreshFx: () => Promise<void>;
   setPrice: (sym: string, v: number) => void;
+  priceHistory: PortfolioState['priceHistory'];
+  setHistoricalPrice: (month: string, sym: string, value: number) => void;
   setCashAmount: (index: number, v: number) => void;
 }
 
@@ -21,6 +25,28 @@ const priceInputStyle = {
 
 const cashInputStyle = { ...priceInputStyle, width: 130 };
 
+function priceAvatarFallback(r: PriceRowView) {
+  if (r.cls === 'gold') {
+    return { bg: 'linear-gradient(180deg,#FFE47A,#E6B800)', color: '#fff', fontSize: 22 };
+  }
+  if (r.cls === 'fund') {
+    return { bg: '#5DADE2', color: '#fff', fontSize: 22 };
+  }
+  return { bg: '#1E8C86', color: '#fff', fontSize: 11 };
+}
+
+function currentMonthISO() {
+  const date = new Date();
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function previousMonthISO() {
+  const date = new Date();
+  date.setDate(1);
+  date.setMonth(date.getMonth() - 1);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+}
+
 export function PricesScreen({
   d,
   todayF,
@@ -29,8 +55,27 @@ export function PricesScreen({
   fxError,
   refreshFx,
   setPrice,
+  priceHistory,
+  setHistoricalPrice,
   setCashAmount,
 }: PricesScreenProps) {
+  const [historyMonth, setHistoryMonth] = useState(previousMonthISO);
+  const currentPriceRows = d.priceGroups.flatMap((group) => group.rows);
+  const currentSymbols = new Set(currentPriceRows.map((row) => row.sym));
+  const historicalRows: PriceRowView[] = [
+    ...currentPriceRows,
+    ...d.closedRows
+      .filter((row) => !currentSymbols.has(row.sym))
+      .map((row) => ({
+        sym: row.sym,
+        name: row.name,
+        cls: 'stock' as const,
+        avatarLabel: row.sym,
+        cur: '$',
+        price: 0,
+      })),
+  ];
+
   return (
     <section>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '26px 0 16px', paddingBottom: 10, borderBottom: '3px dashed rgba(43,168,162,.3)' }}>
@@ -96,6 +141,89 @@ export function PricesScreen({
         </div>
       </div>
 
+      <div style={{
+        marginTop: 18,
+        padding: '18px 20px',
+        borderRadius: 18,
+        background: '#fff',
+        border: '2px solid rgba(93,173,226,.22)',
+        boxShadow: '0 4px 20px rgba(43,168,162,.08)',
+      }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <div>
+            <div style={{ font: '600 16px Mitr,sans-serif', color: '#1E8C86' }}>🗓️ ราคาปิดย้อนหลังรายเดือน</div>
+            <div style={{ marginTop: 2, fontSize: 11.5, color: '#8AA8A5' }}>
+              ใช้สร้างกราฟมูลค่าพอร์ตย้อนหลัง · ราคา USD จะแปลงด้วย FX ปัจจุบัน · เว้นว่างได้
+            </div>
+          </div>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginLeft: 'auto', fontSize: 12, color: '#5A7D7A' }}>
+            เดือน
+            <input
+              type="month"
+              className="input-focus"
+              max={currentMonthISO()}
+              value={historyMonth}
+              onChange={(event) => setHistoryMonth(event.target.value)}
+              style={{ ...priceInputStyle, width: 160, textAlign: 'left' }}
+            />
+          </label>
+        </div>
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit,minmax(230px,1fr))',
+          gap: 10,
+          marginTop: 14,
+        }}>
+          {historicalRows.map((row) => {
+            const avatar = priceAvatarFallback(row);
+            return (
+              <div key={row.sym} style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 10,
+                padding: '10px 12px',
+                borderRadius: 13,
+                background: '#F7FBFA',
+                border: '1px solid rgba(30,140,134,.1)',
+              }}>
+                <SymbolLogo
+                  sym={row.sym}
+                  isText={row.cls === 'stock'}
+                  label={row.avatarLabel}
+                  size={36}
+                  radius={9}
+                  fontSize={avatar.fontSize}
+                  fallbackBg={avatar.bg}
+                  fallbackColor={avatar.color}
+                />
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div style={{ font: '600 12.5px Mitr,sans-serif' }}>{row.sym}</div>
+                  <div style={{ fontSize: 10.5, color: '#8AA8A5' }}>ราคาสิ้นเดือน</div>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                  <span style={{ color: '#8AA8A5', fontWeight: 600 }}>{row.cur}</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    className="input-focus"
+                    value={priceHistory[historyMonth]?.[row.sym] ?? ''}
+                    placeholder="—"
+                    aria-label={`${row.sym} ราคาย้อนหลัง ${historyMonth}`}
+                    onChange={(event) => setHistoricalPrice(
+                      historyMonth,
+                      row.sym,
+                      parseFloat(event.target.value) || 0,
+                    )}
+                    style={{ ...priceInputStyle, width: 88, padding: '8px 9px', fontSize: 13 }}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
       {d.priceGroups.map((pg) => (
         <div key={pg.title}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '24px 0 12px', font: '600 16px Mitr,sans-serif', color: '#1E8C86' }}>
@@ -105,34 +233,39 @@ export function PricesScreen({
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {pg.rows.map((r) => (
-              <div key={r.sym} style={{
-                background: '#fff', borderRadius: 14, borderLeft: `6px solid ${pg.accent}`, boxShadow: '0 4px 20px rgba(43,168,162,.08)',
-                padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap',
-              }}>
-                <SymbolLogo
-                  sym={r.sym}
-                  isText={r.cls === 'stock'}
-                  label={r.avatarLabel}
-                  size={44}
-                  radius={11}
-                  fontSize={11}
-                  fallbackBg="#1E8C86"
-                  fallbackColor="#fff"
-                />
-                <div style={{ flex: 1, minWidth: 150 }}>
-                  <div style={{ font: '600 14.5px Mitr,sans-serif' }}>{r.sym}</div>
-                  <div style={{ fontSize: 12, color: '#8AA8A5' }}>{r.name}</div>
-                </div>
-                <div style={{ fontSize: 12, color: '#8AA8A5' }}>{pg.source} · {todayF}</div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span style={{ font: '600 14px Mitr,sans-serif', color: '#8AA8A5' }}>{r.cur}</span>
-                  <input
-                    type="number" step="0.01" className="input-focus" value={r.price}
-                    onChange={(e) => setPrice(r.sym, parseFloat(e.target.value) || 0)}
-                    style={priceInputStyle}
-                  />
-                </div>
-              </div>
+              (() => {
+                const avatar = priceAvatarFallback(r);
+                return (
+                  <div key={r.sym} style={{
+                    background: '#fff', borderRadius: 14, borderLeft: `6px solid ${pg.accent}`, boxShadow: '0 4px 20px rgba(43,168,162,.08)',
+                    padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap',
+                  }}>
+                    <SymbolLogo
+                      sym={r.sym}
+                      isText={r.cls === 'stock'}
+                      label={r.avatarLabel}
+                      size={44}
+                      radius={11}
+                      fontSize={avatar.fontSize}
+                      fallbackBg={avatar.bg}
+                      fallbackColor={avatar.color}
+                    />
+                    <div style={{ flex: 1, minWidth: 150 }}>
+                      <div style={{ font: '600 14.5px Mitr,sans-serif' }}>{r.sym}</div>
+                      <div style={{ fontSize: 12, color: '#8AA8A5' }}>{r.name}</div>
+                    </div>
+                    <div style={{ fontSize: 12, color: '#8AA8A5' }}>{pg.source} · {todayF}</div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <span style={{ font: '600 14px Mitr,sans-serif', color: '#8AA8A5' }}>{r.cur}</span>
+                      <input
+                        type="number" step="0.01" className="input-focus" value={r.price}
+                        onChange={(e) => setPrice(r.sym, parseFloat(e.target.value) || 0)}
+                        style={priceInputStyle}
+                      />
+                    </div>
+                  </div>
+                );
+              })()
             ))}
           </div>
         </div>

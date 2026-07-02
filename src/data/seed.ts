@@ -36,15 +36,12 @@ function makeTx(
   return { no, dt, dtISO, type, sym, amount, price, shares, cash, ccy, note: note || '' };
 }
 
-export const histValue = [98000, 142000, 186000, 214000, 238000, 268000, 292000, 310000, 336000, 352000, 371000, 384000];
-export const histInvest = [96000, 138000, 180000, 208000, 232000, 260000, 283000, 299000, 321000, 338000, 354000, 366000];
-export const monthLabels = ['ก.ค.68', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.', 'ม.ค.69', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.'];
-
 export function emptyState(fxRate = 36.5): PortfolioState {
   return {
     tab: 'dashboard',
     fx: fxRate,
     prices: {},
+    priceHistory: {},
     holdings: [],
     cash: [],
     closed: [],
@@ -70,6 +67,7 @@ export function seedState(fxRate = 36.5): PortfolioState {
       'K-CHANGE-A(A)': 19.86, 'KFGBRAND-A': 12.42,
       'GOLD96.5': 3720,
     },
+    priceHistory: {},
     holdings: [
       { cls: 'stock', app: 'dime', ccy: 'USD', sym: 'NVDA', shares: 2.4501, avg: 118.20, div: 0 },
       { cls: 'stock', app: 'dime', ccy: 'USD', sym: 'AAPL', shares: 5.1230, avg: 186.40, div: 14.62 },

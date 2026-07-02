@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 interface SymbolLogoProps {
   sym: string;
@@ -13,6 +13,11 @@ interface SymbolLogoProps {
 
 export function SymbolLogo({ sym, isText, label, size, radius, fontSize, fallbackBg, fallbackColor }: SymbolLogoProps) {
   const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [sym]);
+
   const showLogo = isText && !failed;
 
   if (!showLogo) {
@@ -26,8 +31,10 @@ export function SymbolLogo({ sym, isText, label, size, radius, fontSize, fallbac
 
   return (
     <div style={{
-      width: size, height: size, flex: 'none', borderRadius: radius, background: '#fff',
-      border: '1px solid rgba(30,140,134,.15)', display: 'grid', placeItems: 'center', overflow: 'hidden',
+      width: size, height: size, flex: 'none', borderRadius: radius,
+      background: 'linear-gradient(145deg,#1F4B48,#102F2D)',
+      border: '1px solid rgba(23,64,61,.22)', display: 'grid', placeItems: 'center', overflow: 'hidden',
+      boxShadow: 'inset 0 0 0 1px rgba(255,255,255,.08)',
     }}>
       <img
         src={`https://cdn.jsdelivr.net/gh/davidepalazzo/ticker-logos@main/ticker_icons/${sym}.png`}

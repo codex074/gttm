@@ -23,7 +23,7 @@ export default function App() {
     fxMeta, fxLoading, fxError, refreshFx,
     setTab, setFilter, setYearFilter, setQuarterFilter,
     setFormField, setFormCls, clearForm, amtMinus, amtPlus,
-    setPrice, setCashAmount,
+    setPrice, setHistoricalPrice, setCashAmount,
     save,
     showToast, toastMsg, toastKind,
     confettiPieces,
@@ -87,7 +87,13 @@ export default function App() {
       <main style={{ maxWidth: 1120, margin: '0 auto', padding: '8px 20px 0' }}>
         {isLoading ? (
           <div style={{ padding: 60, textAlign: 'center', color: '#5A7D7A', fontFamily: 'Mitr' }}>กำลังโหลดข้อมูลพอร์ต…</div>
-        ) : state.tab === 'dashboard' ? <DashboardScreen d={derived} yearFilter={state.yearFilter} /> : null}
+        ) : state.tab === 'dashboard' ? (
+          <DashboardScreen
+            d={derived}
+            yearFilter={state.yearFilter}
+            quarterFilter={state.quarterFilter}
+          />
+        ) : null}
         {!isLoading && state.tab === 'holdings' && <HoldingsScreen d={derived} />}
         {!isLoading && state.tab === 'add' && (
           <AddTransactionScreen
@@ -110,6 +116,8 @@ export default function App() {
             fxError={fxError}
             refreshFx={refreshFx}
             setPrice={setPrice}
+            priceHistory={state.priceHistory}
+            setHistoricalPrice={setHistoricalPrice}
             setCashAmount={setCashAmount}
           />
         )}

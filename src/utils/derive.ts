@@ -1,6 +1,6 @@
-import { appsMeta, clsMeta, histInvest, histValue, monthLabels, names } from '../data/seed';
+import { appsMeta, clsMeta, names } from '../data/seed';
 import type { AppMeta, AssetClass, CashAccount, Holding, PortfolioState, Transaction } from '../types';
-import { f0, f2, f4, moneyP, money, signedNative, signedTHB, toTHB } from './format';
+import { f0, f2, f4, moneyP, money, signedNative, signedTHB, toTHB, todayISO } from './format';
 
 export interface HoldingDerived extends Holding {
   price: number;
@@ -91,6 +91,10 @@ export interface ChartData {
   xTicks: XTick[];
   lastX: string;
   lastY: string;
+  periodLabel: string;
+  lastValueF: string;
+  pointCount: number;
+  historyMonthCount: number;
 }
 
 export interface TxRowView {
@@ -200,6 +204,216 @@ const badgeColors: Record<string, [string, string]> = {
 
 function buildPath(series: number[], xs: (i: number) => number, ys: (v: number) => number): string {
   return series.map((v, i) => (i === 0 ? 'M' : 'L') + xs(i).toFixed(1) + ',' + ys(v).toFixed(1)).join(' ');
+}
+
+const chartMonths = [
+  'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.',
+  'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.',
+];
+
+function isoDate(iso: string): Date {
+  return new Date(`${iso}T00:00:00Z`);
+}
+
+function dateISO(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+function addDays(iso: string, days: number): string {
+  const date = isoDate(iso);
+  date.setUTCDate(date.getUTCDate() + days);
+  return dateISO(date);
+}
+
+function endOfMonth(year: number, month: number): string {
+  return dateISO(new Date(Date.UTC(year, month, 0)));
+}
+
+function chartRange(yearFilter: string, quarterFilter: string, txs: Transaction[]) {
+  const today = todayISO();
+  if (yearFilter === 'ทั้งหมด') {
+    const earliest = [...txs].sort((a, b) => a.dtISO.localeCompare(b.dtISO))[0]?.dtISO ?? today;
+    return {
+      start: `${earliest.slice(0, 7)}-01`,
+      end: today,
+      interval: 'month' as const,
+      periodLabel: 'ทุกช่วงเวลา',
+    };
+  }
+
+  const year = Number(yearFilter) - 543;
+  const quarter = quarterFilter === 'ทั้งปี' ? 0 : Number(quarterFilter.slice(1));
+  const startMonth = quarter ? (quarter - 1) * 3 + 1 : 1;
+  const endMonth = quarter ? startMonth + 2 : 12;
+  const start = `${year}-${String(startMonth).padStart(2, '0')}-01`;
+  const periodEnd = endOfMonth(year, endMonth);
+  return {
+    start,
+    end: periodEnd > today ? today : periodEnd,
+    interval: quarter ? 'week' as const : 'month' as const,
+    periodLabel: quarter ? `${quarterFilter} · ปี ${yearFilter}` : `ปี ${yearFilter}`,
+  };
+}
+
+function chartDates(start: string, end: string, interval: 'month' | 'week'): string[] {
+  if (start > end) return [start, start];
+  const dates = [start];
+  if (interval === 'week') {
+    let cursor = addDays(start, 7);
+    while (cursor < end) {
+      dates.push(cursor);
+      cursor = addDays(cursor, 7);
+    }
+  } else {
+    const startDate = isoDate(start);
+    let year = startDate.getUTCFullYear();
+    let month = startDate.getUTCMonth() + 1;
+    let cursor = endOfMonth(year, month);
+    while (cursor < end) {
+      if (cursor > start) dates.push(cursor);
+      month += 1;
+      if (month > 12) {
+        month = 1;
+        year += 1;
+      }
+      cursor = endOfMonth(year, month);
+    }
+  }
+  if (dates[dates.length - 1] !== end) dates.push(end);
+  if (dates.length === 1) dates.push(end);
+  return dates;
+}
+
+function chartDateLabel(iso: string, includeYear: boolean): string {
+  const [year, month, day] = iso.split('-').map(Number);
+  if (includeYear) return `${chartMonths[month - 1]}${String(year + 543).slice(-2)}`;
+  return `${day} ${chartMonths[month - 1]}`;
+}
+
+function compactTHB(value: number): string {
+  if (Math.abs(value) >= 1_000_000) return `฿${(value / 1_000_000).toFixed(1)}ล.`;
+  if (Math.abs(value) >= 1_000) return `฿${(value / 1_000).toFixed(0)}k`;
+  return `฿${f0(value)}`;
+}
+
+function buildLiveChart(
+  state: PortfolioState,
+  totalTHB: number,
+  cashTHB: number,
+  fx: number,
+): ChartData {
+  const txs = [...state.txs]
+    .filter((tx) => /^\d{4}-\d{2}-\d{2}$/.test(tx.dtISO))
+    .sort((a, b) => a.dtISO.localeCompare(b.dtISO) || a.no - b.no);
+  const range = chartRange(state.yearFilter, state.quarterFilter, txs);
+  const dates = chartDates(range.start, range.end, range.interval);
+  const historyMonths = Object.keys(state.priceHistory)
+    .filter((month) => /^\d{4}-\d{2}$/.test(month))
+    .sort();
+
+  const netShares = new Map<string, number>();
+  const currencies = new Map<string, 'USD' | 'THB'>();
+  txs.forEach((tx) => {
+    if (!tx.sym || tx.shares <= 0) return;
+    currencies.set(tx.sym, tx.ccy);
+    const direction = tx.type === 'ซื้อ' ? 1 : tx.type === 'ขาย' ? -1 : 0;
+    netShares.set(tx.sym, (netShares.get(tx.sym) ?? 0) + direction * tx.shares);
+  });
+
+  const shares = new Map<string, number>();
+  state.holdings.forEach((holding) => {
+    currencies.set(holding.sym, holding.ccy);
+    shares.set(holding.sym, Math.max(0, holding.shares - (netShares.get(holding.sym) ?? 0)));
+  });
+  netShares.forEach((net, sym) => {
+    if (!shares.has(sym)) shares.set(sym, Math.max(0, -net));
+  });
+
+  const allCashFlow = txs.reduce((sum, tx) => sum + toTHB(tx.cash, tx.ccy, fx), 0);
+  const allBuys = txs
+    .filter((tx) => tx.type === 'ซื้อ')
+    .reduce((sum, tx) => sum + toTHB(tx.amount, tx.ccy, fx), 0);
+  let cash = cashTHB - allCashFlow;
+  let invested = Math.max(0, state.investedAll - allBuys);
+  let txIndex = 0;
+  const lastTradePrices = new Map<string, number>();
+
+  const priceAt = (sym: string, date: string) => {
+    if (date === todayISO()) return state.prices[sym] || lastTradePrices.get(sym) || 0;
+    const historicalMonth = [...historyMonths].reverse().find((month) => (
+      endOfMonth(Number(month.slice(0, 4)), Number(month.slice(5, 7))) <= date
+      && (state.priceHistory[month]?.[sym] ?? 0) > 0
+    ));
+    return historicalMonth
+      ? state.priceHistory[historicalMonth][sym]
+      : lastTradePrices.get(sym) || state.prices[sym] || 0;
+  };
+
+  const portfolioValueAt = (date: string) => cash + [...shares.entries()].reduce((sum, [sym, units]) => {
+    const ccy = currencies.get(sym) ?? 'THB';
+    return sum + toTHB(units * priceAt(sym, date), ccy, fx);
+  }, 0);
+
+  const valueSeries: number[] = [];
+  const investSeries: number[] = [];
+  dates.forEach((date) => {
+    while (txIndex < txs.length && txs[txIndex].dtISO <= date) {
+      const tx = txs[txIndex];
+      cash += toTHB(tx.cash, tx.ccy, fx);
+      if (tx.sym && tx.price > 0) lastTradePrices.set(tx.sym, tx.price);
+      if (tx.type === 'ซื้อ') {
+        shares.set(tx.sym, (shares.get(tx.sym) ?? 0) + tx.shares);
+        invested += toTHB(tx.amount, tx.ccy, fx);
+      } else if (tx.type === 'ขาย') {
+        shares.set(tx.sym, Math.max(0, (shares.get(tx.sym) ?? 0) - tx.shares));
+      }
+      txIndex += 1;
+    }
+    valueSeries.push(Math.max(0, portfolioValueAt(date)));
+    investSeries.push(Math.max(0, invested));
+  });
+
+  if (range.end === todayISO()) valueSeries[valueSeries.length - 1] = totalTHB;
+
+  const allValues = [...valueSeries, ...investSeries];
+  const rawMin = Math.min(...allValues);
+  const rawMax = Math.max(...allValues);
+  const rawSpan = Math.max(rawMax - rawMin, rawMax * 0.08, 1);
+  const minV = Math.max(0, rawMin - rawSpan * 0.18);
+  const maxV = rawMax + rawSpan * 0.18;
+  const X0 = 48, X1 = 648, Y0 = 218, Y1 = 16;
+  const xs = (i: number) => X0 + (X1 - X0) * i / Math.max(valueSeries.length - 1, 1);
+  const ys = (value: number) => Y0 - (Y0 - Y1) * (value - minV) / Math.max(maxV - minV, 1);
+  const valuePath = buildPath(valueSeries, xs, ys);
+  const investPath = buildPath(investSeries, xs, ys);
+  const areaPath = `${valuePath} L${X1},${Y0} L${X0},${Y0} Z`;
+  const yTicks: YTick[] = [0, .25, .5, .75, 1].map((fraction) => {
+    const value = minV + (maxV - minV) * fraction;
+    const y = ys(value);
+    return { y: y.toFixed(1), ty: (y + 4).toFixed(1), label: compactTHB(value) };
+  });
+  const tickIndexes = [...new Set([0, 1, 2, 3, 4].map((i) => (
+    Math.round(i * (dates.length - 1) / 4)
+  )))];
+  const xTicks: XTick[] = tickIndexes.map((index) => ({
+    x: xs(index).toFixed(1),
+    label: chartDateLabel(dates[index], range.interval === 'month'),
+  }));
+  const lastIndex = valueSeries.length - 1;
+
+  return {
+    valuePath,
+    investPath,
+    areaPath,
+    yTicks,
+    xTicks,
+    lastX: xs(lastIndex).toFixed(1),
+    lastY: ys(valueSeries[lastIndex]).toFixed(1),
+    periodLabel: range.periodLabel,
+    lastValueF: f0(valueSeries[lastIndex]),
+    pointCount: valueSeries.length,
+    historyMonthCount: historyMonths.length,
+  };
 }
 
 function txYear(tx: Transaction): number {
@@ -394,25 +608,7 @@ export function derivePortfolio(state: PortfolioState): DerivedPortfolio {
     };
   });
 
-  // chart
-  const valSeries = [...histValue, totalTHB];
-  const invSeries = [...histInvest, state.investedAll];
-  const maxV = Math.max(...valSeries, ...invSeries) * 1.12;
-  const X0 = 48, X1 = 648, Y0 = 218, Y1 = 16;
-  const xs = (i: number) => X0 + (X1 - X0) * i / (valSeries.length - 1);
-  const ys = (v: number) => Y0 - (Y0 - Y1) * v / maxV;
-  const valuePath = buildPath(valSeries, xs, ys);
-  const investPath = buildPath(invSeries, xs, ys);
-  const areaPath = valuePath + ' L' + X1 + ',' + Y0 + ' L' + X0 + ',' + Y0 + ' Z';
-  const yTicks: YTick[] = [0, .25, .5, .75, 1].map((fr) => {
-    const v = maxV * fr, y = ys(v);
-    return { y: y.toFixed(1), ty: (y + 4).toFixed(1), label: '฿' + (v / 1000).toFixed(0) + 'k' };
-  });
-  const xTicks: XTick[] = [0, 3, 6, 9, 12].map((i) => ({ x: xs(i).toFixed(1), label: monthLabels[i] }));
-  const chart: ChartData = {
-    valuePath, investPath, areaPath, yTicks, xTicks,
-    lastX: xs(valSeries.length - 1).toFixed(1), lastY: ys(totalTHB).toFixed(1),
-  };
+  const chart = buildLiveChart(state, totalTHB, cashTHB, fx);
 
   // donut
   const clsTotals = (['stock', 'fund', 'gold', 'cash'] as AssetClass[]).map((cls) => ({

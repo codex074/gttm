@@ -62,6 +62,7 @@ export interface PortfolioState {
   tab: TabId;
   fx: number;
   prices: Record<string, number>;
+  priceHistory: Record<string, Record<string, number>>;
   holdings: Holding[];
   cash: CashAccount[];
   closed: string[];

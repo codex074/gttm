@@ -83,6 +83,22 @@ function normalizeTransaction(value: unknown): Transaction | null {
   };
 }
 
+function normalizePriceHistory(value: unknown): PortfolioState['priceHistory'] {
+  if (!value || typeof value !== 'object') return {};
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([month, prices]) => /^\d{4}-\d{2}$/.test(month) && prices && typeof prices === 'object')
+      .map(([month, prices]) => [
+        month,
+        Object.fromEntries(
+          Object.entries(prices as Record<string, unknown>)
+            .filter(([, price]) => typeof price === 'number' && Number.isFinite(price) && price > 0),
+        ),
+      ])
+      .filter(([, prices]) => Object.keys(prices).length > 0),
+  );
+}
+
 function normalizePortfolioState(value: unknown): PortfolioState | null {
   if (!value || typeof value !== 'object') return null;
   const state = value as Partial<PortfolioState>;
@@ -108,6 +124,7 @@ function normalizePortfolioState(value: unknown): PortfolioState | null {
     tab: state.tab as PortfolioState['tab'],
     fx: state.fx as number,
     prices: state.prices as PortfolioState['prices'],
+    priceHistory: normalizePriceHistory(state.priceHistory),
     holdings: state.holdings as PortfolioState['holdings'],
     cash: state.cash as PortfolioState['cash'],
     closed: state.closed as PortfolioState['closed'],
@@ -391,6 +408,19 @@ export function usePortfolioState(accountEmail: string | null) {
     setState((s) => ({ ...s, prices: { ...s.prices, [sym]: v } }));
   }, []);
 
+  const setHistoricalPrice = useCallback((month: string, sym: string, value: number) => {
+    if (!/^\d{4}-\d{2}$/.test(month)) return;
+    setState((current) => {
+      const monthPrices = { ...(current.priceHistory[month] ?? {}) };
+      if (value > 0) monthPrices[sym] = value;
+      else delete monthPrices[sym];
+      const priceHistory = { ...current.priceHistory };
+      if (Object.keys(monthPrices).length > 0) priceHistory[month] = monthPrices;
+      else delete priceHistory[month];
+      return { ...current, priceHistory };
+    });
+  }, []);
+
   const setCashAmount = useCallback((index: number, v: number) => {
     setState((s) => ({ ...s, cash: s.cash.map((c, j) => (j === index ? { ...c, amount: v } : c)) }));
   }, []);
@@ -506,7 +536,7 @@ export function usePortfolioState(accountEmail: string | null) {
     fxMeta, fxLoading, fxError, refreshFx,
     setTab, setFilter, setYearFilter, setQuarterFilter,
     setFormField, setFormCls, clearForm, amtMinus, amtPlus,
-    setPrice, setCashAmount,
+    setPrice, setHistoricalPrice, setCashAmount,
     save,
     showToast, toastMsg, toastKind,
     confettiPieces,

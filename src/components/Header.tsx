@@ -63,17 +63,13 @@ export function Header({ fxF, fxReferenceF, fxLoading, todayF, user, signOut }: 
           </div>
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-end' }}>
+        <div className="header-meta" style={{ display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'stretch', width: 328, maxWidth: '100%' }}>
           {user && signOut && (
             <div style={{
               display: 'flex',
               alignItems: 'center',
-              gap: 9,
-              maxWidth: 'min(100%, 360px)',
-              padding: '5px 7px 5px 6px',
-              border: '2px solid rgba(255,255,255,.38)',
-              borderRadius: 999,
-              background: 'rgba(23,64,61,.24)',
+              gap: 10,
+              padding: '4px 4px 4px 6px',
               color: '#fff',
             }}>
               {user.photoURL ? (
@@ -81,16 +77,16 @@ export function Header({ fxF, fxReferenceF, fxLoading, todayF, user, signOut }: 
                   src={user.photoURL}
                   alt=""
                   referrerPolicy="no-referrer"
-                  style={{ width: 32, height: 32, borderRadius: '50%', border: '2px solid #FFF8E7' }}
+                  style={{ width: 34, height: 34, flex: '0 0 auto', borderRadius: '50%', border: '2px solid rgba(255,255,255,.75)' }}
                 />
               ) : (
                 <span style={{
-                  width: 32,
-                  height: 32,
+                  width: 34,
+                  height: 34,
                   display: 'grid',
                   placeItems: 'center',
                   flex: '0 0 auto',
-                  border: '2px solid #FFF8E7',
+                  border: '2px solid rgba(255,255,255,.75)',
                   borderRadius: '50%',
                   background: '#FFD23F',
                   color: '#17403D',
@@ -104,7 +100,9 @@ export function Header({ fxF, fxReferenceF, fxLoading, todayF, user, signOut }: 
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
                 whiteSpace: 'nowrap',
-                fontSize: 12,
+                flex: 1,
+                fontSize: 12.5,
+                fontWeight: 500,
               }}>
                 {user.email}
               </span>
@@ -113,14 +111,14 @@ export function Header({ fxF, fxReferenceF, fxLoading, todayF, user, signOut }: 
                 onClick={() => void signOut()}
                 style={{
                   flex: '0 0 auto',
-                  padding: '5px 10px',
-                  border: 0,
+                  padding: '6px 11px',
+                  border: '1px solid rgba(255,255,255,.5)',
                   borderRadius: 999,
-                  background: '#FFF8E7',
-                  color: '#1E8C86',
+                  background: 'rgba(255,255,255,.14)',
+                  color: '#fff',
                   cursor: 'pointer',
-                  fontSize: 12,
-                  fontWeight: 700,
+                  fontSize: 11.5,
+                  fontWeight: 600,
                 }}
               >
                 ออกจากระบบ
@@ -128,40 +126,56 @@ export function Header({ fxF, fxReferenceF, fxLoading, todayF, user, signOut }: 
             </div>
           )}
           <div style={{
-            display: 'flex', alignItems: 'center', gap: 10, background: '#FFF8E7', border: '3px solid #17403D',
-            borderRadius: 999, padding: '5px 16px 5px 7px', boxShadow: '0 4px 0 rgba(23,64,61,.35)', transform: 'rotate(1.5deg)',
+            overflow: 'hidden',
+            background: 'rgba(255,248,231,.96)',
+            border: '1px solid rgba(255,255,255,.7)',
+            borderRadius: 20,
+            boxShadow: '0 10px 28px rgba(23,64,61,.16)',
           }}>
-            <div style={{ display: 'flex', alignItems: 'center' }}>
-              <img src="/icons/dime.png" alt="Dime!" title="Dime!" style={{
-                width: 38, height: 38, borderRadius: '50%', border: '2.5px solid #17403D', display: 'block',
-                position: 'relative', zIndex: 3, background: '#5DF591', transform: 'rotate(-6deg)',
-              }} />
-              <img src="/icons/finnomena.png" alt="FINNOMENA" title="FINNOMENA" style={{
-                width: 38, height: 38, borderRadius: '50%', border: '2.5px solid #17403D', display: 'block',
-                position: 'relative', zIndex: 2, marginLeft: -11, background: '#0B0B0D', transform: 'rotate(4deg)',
-              }} />
-              <img src="/icons/streaming.png" alt="Streaming" title="Streaming" style={{
-                width: 38, height: 38, borderRadius: '50%', border: '2.5px solid #17403D', display: 'block',
-                position: 'relative', zIndex: 1, marginLeft: -11, background: '#144A7C', transform: 'rotate(-4deg)',
-              }} />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px' }}>
+              <div style={{ display: 'flex', alignItems: 'center' }}>
+                <img src="/icons/dime.png" alt="Dime!" title="Dime!" style={{
+                  width: 34, height: 34, borderRadius: '50%', border: '2px solid #17403D', display: 'block',
+                  position: 'relative', zIndex: 3, background: '#5DF591',
+                }} />
+                <img src="/icons/finnomena.png" alt="FINNOMENA" title="FINNOMENA" style={{
+                  width: 34, height: 34, borderRadius: '50%', border: '2px solid #17403D', display: 'block',
+                  position: 'relative', zIndex: 2, marginLeft: -8, background: '#0B0B0D',
+                }} />
+                <img src="/icons/streaming.png" alt="Streaming" title="Streaming" style={{
+                  width: 34, height: 34, borderRadius: '50%', border: '2px solid #17403D', display: 'block',
+                  position: 'relative', zIndex: 1, marginLeft: -8, background: '#144A7C',
+                }} />
+              </div>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ font: '500 10px Mitr,sans-serif', color: '#6E8B88' }}>บัญชีลงทุน</div>
+                <div style={{ font: '600 13px Mitr,sans-serif', color: '#1E8C86' }}>Dime! · FINNOMENA · Streaming</div>
+              </div>
             </div>
-            <span style={{ font: '600 13px Mitr,sans-serif', color: '#1E8C86', letterSpacing: .5 }}>แอปที่ใช้ลงทุน</span>
+            <div style={{ height: 1, background: 'rgba(30,140,134,.12)', margin: '0 14px' }} />
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14, padding: '9px 14px 10px' }}>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ font: '500 10px Mitr,sans-serif', color: '#6E8B88' }}>อัตราแลกเปลี่ยน</div>
+                <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, color: '#17403D' }}>
+                  <span style={{ font: '700 16px Mitr,sans-serif' }}>USD/THB {fxF}</span>
+                  {(fxLoading || fxReferenceF) && (
+                    <span style={{ font: "500 9.5px 'Noto Sans Thai',sans-serif", color: '#78918F', whiteSpace: 'nowrap' }}>
+                      {fxLoading ? 'กำลังอัปเดต…' : `อ้างอิง ${fxReferenceF}`}
+                    </span>
+                  )}
+                </div>
+              </div>
+              <div style={{
+                flex: '0 0 auto',
+                paddingLeft: 12,
+                borderLeft: '1px solid rgba(30,140,134,.15)',
+                textAlign: 'right',
+              }}>
+                <div style={{ font: '500 10px Mitr,sans-serif', color: '#6E8B88' }}>อัปเดตพอร์ต</div>
+                <div style={{ font: '600 11.5px Mitr,sans-serif', color: '#1E8C86', whiteSpace: 'nowrap' }}>{todayF}</div>
+              </div>
+            </div>
           </div>
-          <div style={{
-            background: 'rgba(255,255,255,.16)', border: '2px solid rgba(255,255,255,.35)', borderRadius: 999,
-            padding: '6px 16px', color: '#fff', font: '600 14px Mitr,sans-serif', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap',
-          }}>
-            <span>💱</span><span>USD/THB {fxF}</span>
-            {(fxLoading || fxReferenceF) && (
-              <span style={{ font: "500 10.5px 'Noto Sans Thai',sans-serif", color: '#DFF5F3' }}>
-                {fxLoading ? 'กำลังอัปเดต…' : `อ้างอิง ${fxReferenceF}`}
-              </span>
-            )}
-          </div>
-          <div style={{
-            background: 'rgba(23,64,61,.25)', borderRadius: 999, padding: '5px 14px', color: '#DFF5F3',
-            fontSize: 12.5, fontWeight: 500,
-          }}>ข้อมูลพอร์ต ณ {todayF}</div>
         </div>
       </div>
     </header>
