@@ -1,0 +1,35 @@
+{
+  "id": "./",
+  "name": "MY PORT — Investment Tracker",
+  "short_name": "MY PORT",
+  "description": "ติดตามพอร์ตการลงทุน หุ้น กองทุน ทองคำ และเงินสดในที่เดียว",
+  "lang": "th",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#EFF8F7",
+  "theme_color": "#1E8C86",
+  "categories": ["finance", "productivity"],
+  "icons": [
+    {
+      "src": "./icons/pwa/app-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/pwa/app-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/pwa/app-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
