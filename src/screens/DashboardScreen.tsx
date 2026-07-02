@@ -1,0 +1,120 @@
+import type { DerivedPortfolio } from '../utils/derive';
+
+interface DashboardScreenProps {
+  d: DerivedPortfolio;
+}
+
+export function DashboardScreen({ d }: DashboardScreenProps) {
+  return (
+    <section>
+      <div style={{
+        display: 'flex', alignItems: 'center', gap: 10, margin: '26px 0 16px', paddingBottom: 10,
+        borderBottom: '3px dashed rgba(43,168,162,.3)', flexWrap: 'wrap',
+      }}>
+        <div style={{ width: 36, height: 36, background: '#E8F6F5', borderRadius: 10, display: 'grid', placeItems: 'center', fontSize: 19 }}>📊</div>
+        <h2 style={{ margin: 0, font: '600 22px Mitr,sans-serif', color: '#1E8C86' }}>ภาพรวมพอร์ต</h2>
+        <div style={{
+          marginLeft: 'auto', background: 'linear-gradient(180deg,#FFE47A,#FFD23F)', borderRadius: 999,
+          padding: '7px 18px', font: '600 14px Mitr,sans-serif', color: '#6B4D00', boxShadow: '0 4px 16px rgba(255,210,63,.4)',
+          whiteSpace: 'nowrap',
+        }}>⚡ XIRR +14.2% ต่อปี</div>
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(230px,1fr))', gap: 14 }}>
+        <div style={{ background: '#fff', borderRadius: 16, borderLeft: '6px solid #2BA8A2', boxShadow: '0 4px 20px rgba(43,168,162,.10)', padding: '16px 18px' }}>
+          <div style={{ fontSize: 13, color: '#5A7D7A', fontWeight: 600 }}>◈ มูลค่าพอร์ตรวมทุกสินทรัพย์</div>
+          <div style={{ font: '700 28px Mitr,sans-serif', color: '#1E8C86', marginTop: 4 }}>฿{d.totalTHBF}</div>
+          <div style={{ fontSize: 13, color: '#5A7D7A', marginTop: 2 }}>≈ ${d.totalUSDF}</div>
+        </div>
+        <div style={{ background: '#fff', borderRadius: 16, borderLeft: '6px solid #FFD23F', animation: 'glowPulse 2.4s infinite', padding: '16px 18px' }}>
+          <div style={{ fontSize: 13, color: '#5A7D7A', fontWeight: 600 }}>△ กำไร/ขาดทุนยังไม่รับรู้</div>
+          <div style={{ font: '700 28px Mitr,sans-serif', marginTop: 4, color: d.plColor }}>{d.plF}</div>
+          <div style={{ fontSize: 13, fontWeight: 600, marginTop: 2, color: d.plColor }}>{d.plPctF} จากต้นทุน (ไม่รวมเงินสด)</div>
+        </div>
+        <div style={{ background: '#fff', borderRadius: 16, borderLeft: '6px solid #5DADE2', boxShadow: '0 4px 16px rgba(93,173,226,.18)', padding: '16px 18px' }}>
+          <div style={{ fontSize: 13, color: '#5A7D7A', fontWeight: 600 }}>◎ เงินลงทุนสะสมทั้งหมด</div>
+          <div style={{ font: '700 28px Mitr,sans-serif', color: '#2E6E9E', marginTop: 4 }}>฿{d.investedAllF}</div>
+          <div style={{ fontSize: 13, color: '#5A7D7A', marginTop: 2 }}>≈ ${d.investedAllUSDF}</div>
+        </div>
+        <div style={{ background: '#fff', borderRadius: 16, borderLeft: '6px solid #EF6C4A', boxShadow: '0 4px 16px rgba(239,108,74,.16)', padding: '16px 18px' }}>
+          <div style={{ fontSize: 13, color: '#5A7D7A', fontWeight: 600 }}>🪙 รายได้รับรู้แล้ว (ปันผล+ขาย)</div>
+          <div style={{ font: '700 28px Mitr,sans-serif', color: '#D45233', marginTop: 4 }}>฿{d.realizedTotalF}</div>
+          <div style={{ fontSize: 13, color: '#5A7D7A', marginTop: 2 }}>ปันผลสุทธิ ฿{d.divTotalF} · กำไรขาย ฿{d.realizedF}</div>
+        </div>
+      </div>
+
+      <div style={{ background: '#fff', borderRadius: 16, boxShadow: '0 4px 20px rgba(43,168,162,.10)', padding: '18px 20px', marginTop: 16 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <div style={{ font: '600 17px Mitr,sans-serif', color: '#1E8C86' }}>📈 มูลค่าพอร์ตตามเวลา (฿)</div>
+          <div style={{ display: 'flex', gap: 14, marginLeft: 'auto', fontSize: 12.5, color: '#5A7D7A', alignItems: 'center' }}>
+            <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span style={{ width: 18, height: 4, borderRadius: 2, background: '#2BA8A2', display: 'inline-block' }} />มูลค่าพอร์ต
+            </span>
+            <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span style={{ width: 18, height: 0, borderTop: '3px dashed #5DADE2', display: 'inline-block' }} />เงินลงทุนสะสม
+            </span>
+          </div>
+        </div>
+        <svg viewBox="0 0 660 250" style={{ width: '100%', height: 'auto', display: 'block', marginTop: 10 }}>
+          {d.chart.yTicks.map((g, i) => (
+            <g key={i}>
+              <line x1={48} x2={648} y1={g.y} y2={g.y} style={{ stroke: '#E3F0EE', strokeWidth: 1.5 }} />
+              <text x={42} y={g.ty} style={{ fill: '#8AA8A5', fontSize: 11, textAnchor: 'end', fontFamily: 'Mitr' }}>{g.label}</text>
+            </g>
+          ))}
+          <path d={d.chart.areaPath} style={{ fill: 'rgba(43,168,162,.12)' }} />
+          <path d={d.chart.investPath} style={{ fill: 'none', stroke: '#5DADE2', strokeWidth: 2.5, strokeDasharray: '7 5', strokeLinecap: 'round' }} />
+          <path d={d.chart.valuePath} style={{ fill: 'none', stroke: '#2BA8A2', strokeWidth: 3.5, strokeLinecap: 'round', strokeLinejoin: 'round' }} />
+          <circle cx={d.chart.lastX} cy={d.chart.lastY} r={7} style={{ fill: '#FFD23F', stroke: '#17403D', strokeWidth: 2.5 }} />
+          {d.chart.xTicks.map((g, i) => (
+            <text key={i} x={g.x} y={244} style={{ fill: '#8AA8A5', fontSize: 11, textAnchor: 'middle', fontFamily: 'Mitr' }}>{g.label}</text>
+          ))}
+        </svg>
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(310px,1fr))', gap: 14, marginTop: 14 }}>
+        <div style={{ background: '#fff', borderRadius: 16, boxShadow: '0 4px 20px rgba(43,168,162,.10)', padding: '18px 20px' }}>
+          <div style={{ font: '600 17px Mitr,sans-serif', color: '#1E8C86' }}>🍩 สัดส่วนตามประเภทสินทรัพย์</div>
+          <div style={{ display: 'flex', gap: 20, alignItems: 'center', marginTop: 14, flexWrap: 'wrap' }}>
+            <div style={{
+              width: 170, height: 170, borderRadius: '50%', flex: 'none', background: d.donutGradient,
+              display: 'grid', placeItems: 'center', boxShadow: '0 4px 20px rgba(43,168,162,.2)',
+            }}>
+              <div style={{ width: 100, height: 100, borderRadius: '50%', background: '#fff', display: 'grid', placeItems: 'center', textAlign: 'center' }}>
+                <div>
+                  <div style={{ font: '700 20px Mitr,sans-serif', color: '#1E8C86' }}>{d.totalShortF}</div>
+                  <div style={{ fontSize: 11.5, color: '#5A7D7A' }}>มูลค่ารวม</div>
+                </div>
+              </div>
+            </div>
+            <div style={{ flex: 1, minWidth: 190, display: 'flex', flexDirection: 'column', gap: 9 }}>
+              {d.donutLegend.map((seg) => (
+                <div key={seg.cls} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+                  <span style={{ width: 12, height: 12, borderRadius: 4, flex: 'none', background: seg.color, display: 'inline-block' }} />
+                  <span style={{ flex: 'none' }}>{seg.icon}</span>
+                  <span style={{ fontWeight: 600 }}>{seg.label}</span>
+                  <span style={{ color: '#8AA8A5', fontSize: 12 }}>฿{seg.valF}</span>
+                  <span style={{ color: '#5A7D7A', marginLeft: 'auto', fontWeight: 600 }}>{seg.pctF}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+        <div style={{ background: '#fff', borderRadius: 16, boxShadow: '0 4px 20px rgba(43,168,162,.10)', padding: '18px 20px' }}>
+          <div style={{ font: '600 17px Mitr,sans-serif', color: '#1E8C86' }}>⚖️ กำไร/ขาดทุนรายตัว (เทียบเป็น ฿)</div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 16 }}>
+            {d.plBars.map((b) => (
+              <div key={b.sym} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span style={{ font: '600 12px Mitr,sans-serif', width: 86, flex: 'none', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{b.sym}</span>
+                <div style={{ flex: 1, height: 18, background: '#EFF8F7', borderRadius: 999, overflow: 'hidden' }}>
+                  <div style={{ height: 18, borderRadius: 999, width: b.widthPct + '%', background: b.color, transition: 'width .5s ease' }} />
+                </div>
+                <span style={{ fontSize: 13, fontWeight: 700, width: 88, textAlign: 'right', color: b.color }}>{b.plF}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

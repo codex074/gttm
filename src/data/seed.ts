@@ -1,0 +1,97 @@
+import type { AppId, AppMeta, AssetClass, ClassMeta, Currency, PortfolioState, Transaction, TxType } from '../types';
+import { nowHHMM, todayISO } from '../utils/format';
+
+export const appsMeta: Record<AppId, AppMeta> = {
+  dime: { name: 'Dime!', img: '/icons/dime.png' },
+  finnomena: { name: 'FINNOMENA', img: '/icons/finnomena.png' },
+  streaming: { name: 'Streaming', img: '/icons/streaming.png' },
+  bank: { name: 'ธนาคาร', img: '' },
+  goldshop: { name: 'ออมทอง', img: '' },
+};
+
+export const clsMeta: Record<AssetClass, ClassMeta> = {
+  stock: { label: 'หุ้น', icon: '📈', color: '#2BA8A2' },
+  fund: { label: 'กองทุน', icon: '🧺', color: '#5DADE2' },
+  gold: { label: 'ทองคำ', icon: '🪙', color: '#FFD23F' },
+  cash: { label: 'เงินสด', icon: '💵', color: '#B0C5C2' },
+};
+
+export const names: Record<string, string> = {
+  NVDA: 'NVIDIA Corporation', AAPL: 'Apple Inc.', MSFT: 'Microsoft Corporation',
+  GOOG: 'Alphabet Inc. (Class C)', TSLA: 'Tesla, Inc.', AMZN: 'Amazon.com, Inc.',
+  OXY: 'Occidental Petroleum Corp.', INTC: 'Intel Corporation', RACE: 'Ferrari N.V.', ARM: 'Arm Holdings plc',
+  PTT: 'ปตท. (SET)', CPALL: 'ซีพี ออลล์ (SET)',
+  'K-CHANGE-A(A)': 'กองทุนหุ้น Climate Change', 'KFGBRAND-A': 'กองทุนหุ้นแบรนด์ระดับโลก',
+  'GOLD96.5': 'ออมทองคำแท่ง 96.5% (กรัม)',
+};
+
+function makeTx(
+  no: number, dt: string, type: TxType, sym: string, amount: number, price: number, ccy: Currency, note: string
+): Transaction {
+  const shares = price > 0 ? amount / price : 0;
+  let cash = 0;
+  if (type === 'ซื้อ' || type === 'ภาษี' || type === 'ถอน') cash = -Math.abs(amount);
+  else if (type === 'ขาย' || type === 'ปันผล' || type === 'ฝาก') cash = Math.abs(amount);
+  else cash = amount;
+  return { no, dt, type, sym, amount, price, shares, cash, ccy, note: note || '' };
+}
+
+export const histValue = [98000, 142000, 186000, 214000, 238000, 268000, 292000, 310000, 336000, 352000, 371000, 384000];
+export const histInvest = [96000, 138000, 180000, 208000, 232000, 260000, 283000, 299000, 321000, 338000, 354000, 366000];
+export const monthLabels = ['ก.ค.68', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.', 'ม.ค.69', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.'];
+
+export function seedState(fxRate = 36.5): PortfolioState {
+  return {
+    tab: 'dashboard',
+    fx: fxRate,
+    prices: {
+      NVDA: 171.35, AAPL: 214.60, MSFT: 456.80, GOOG: 191.20, TSLA: 197.40, AMZN: 205.90, OXY: 48.55,
+      INTC: 30.85, RACE: 405.20, ARM: 142.60,
+      PTT: 33.75, CPALL: 64.75,
+      'K-CHANGE-A(A)': 19.86, 'KFGBRAND-A': 12.42,
+      'GOLD96.5': 3720,
+    },
+    holdings: [
+      { cls: 'stock', app: 'dime', ccy: 'USD', sym: 'NVDA', shares: 2.4501, avg: 118.20, div: 0 },
+      { cls: 'stock', app: 'dime', ccy: 'USD', sym: 'AAPL', shares: 5.1230, avg: 186.40, div: 14.62 },
+      { cls: 'stock', app: 'dime', ccy: 'USD', sym: 'MSFT', shares: 1.8020, avg: 402.10, div: 5.84 },
+      { cls: 'stock', app: 'dime', ccy: 'USD', sym: 'GOOG', shares: 4.2150, avg: 158.75, div: 3.90 },
+      { cls: 'stock', app: 'dime', ccy: 'USD', sym: 'TSLA', shares: 3.4000, avg: 232.50, div: 0 },
+      { cls: 'stock', app: 'dime', ccy: 'USD', sym: 'AMZN', shares: 2.9100, avg: 178.30, div: 0 },
+      { cls: 'stock', app: 'dime', ccy: 'USD', sym: 'OXY', shares: 8.5200, avg: 62.40, div: 11.76 },
+      { cls: 'stock', app: 'streaming', ccy: 'THB', sym: 'PTT', shares: 300, avg: 34.50, div: 510 },
+      { cls: 'stock', app: 'streaming', ccy: 'THB', sym: 'CPALL', shares: 200, avg: 61.50, div: 0 },
+      { cls: 'fund', app: 'finnomena', ccy: 'THB', sym: 'K-CHANGE-A(A)', shares: 1250.4521, avg: 18.20, div: 0 },
+      { cls: 'fund', app: 'finnomena', ccy: 'THB', sym: 'KFGBRAND-A', shares: 2100.1102, avg: 11.85, div: 0 },
+      { cls: 'gold', app: 'goldshop', ccy: 'THB', sym: 'GOLD96.5', shares: 8.5, avg: 3150, div: 0 },
+    ],
+    cash: [
+      { app: 'dime', ccy: 'USD', name: 'เงินสดใน Dime!', amount: 120.45 },
+      { app: 'finnomena', ccy: 'THB', name: 'รอลงทุน FINNOMENA', amount: 15000 },
+      { app: 'streaming', ccy: 'THB', name: 'เงินสดใน Streaming', amount: 8200 },
+      { app: 'bank', ccy: 'THB', name: 'เงินฝากออมทรัพย์', amount: 85000 },
+    ],
+    closed: ['INTC', 'RACE', 'ARM'],
+    txs: [
+      makeTx(250, '2 ก.ค. 69 · 10:15', 'ซื้อ', 'K-CHANGE-A(A)', 3000, 19.86, 'THB', 'DCA กองทุนรายเดือน'),
+      makeTx(249, '1 ก.ค. 69 · 21:04', 'ซื้อ', 'NVDA', 50, 171.35, 'USD', 'DCA ประจำสัปดาห์'),
+      makeTx(248, '1 ก.ค. 69 · 14:02', 'ซื้อ', 'GOLD96.5', 2000, 3718, 'THB', 'ออมทองรายเดือน'),
+      makeTx(247, '30 มิ.ย. 69 · 11:20', 'ปันผล', 'PTT', 510, 0, 'THB', 'ปันผลระหว่างกาล'),
+      makeTx(246, '28 มิ.ย. 69 · 20:45', 'ภาษี', 'OXY', 0.32, 0, 'USD', 'หัก ณ ที่จ่าย 15%'),
+      makeTx(245, '28 มิ.ย. 69 · 20:45', 'ปันผล', 'OXY', 2.14, 0, 'USD', ''),
+      makeTx(244, '25 มิ.ย. 69 · 21:12', 'ซื้อ', 'AAPL', 100, 212.40, 'USD', ''),
+      makeTx(243, '22 มิ.ย. 69 · 09:40', 'ฝาก', 'เงินฝากออมทรัพย์', 10000, 0, 'THB', 'เงินเดือนเข้า'),
+      makeTx(242, '20 มิ.ย. 69 · 20:38', 'ขาย', 'INTC', 64.50, 32.25, 'USD', 'ปิดสถานะ'),
+      makeTx(241, '18 มิ.ย. 69 · 21:55', 'ซื้อ', 'MSFT', 150, 448.20, 'USD', ''),
+      makeTx(240, '15 มิ.ย. 69 · 20:31', 'ปันผล', 'AAPL', 1.28, 0, 'USD', ''),
+      makeTx(239, '10 มิ.ย. 69 · 22:02', 'ซื้อ', 'GOOG', 120, 186.70, 'USD', ''),
+      makeTx(238, '5 มิ.ย. 69 · 21:20', 'ซื้อ', 'PTT', 10350, 34.50, 'THB', 'หุ้นไทยผ่าน Streaming'),
+      makeTx(237, '2 มิ.ย. 69 · 20:30', 'อื่นๆ', '', -0.02, 0, 'USD', 'ค่าธรรมเนียม TAF Fee'),
+    ],
+    filter: 'ทั้งหมด',
+    form: { date: todayISO(), time: nowHHMM(), cls: 'stock', ccy: 'USD', type: 'ซื้อ', sym: '', amount: '', price: '', note: '' },
+    realized: 4100,
+    divClosed: 455,
+    investedAll: 368000,
+  };
+}

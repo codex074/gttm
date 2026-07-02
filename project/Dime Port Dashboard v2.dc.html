@@ -1,0 +1,988 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;500;600;700&family=Noto+Sans+Thai:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+html,body{margin:0;padding:0;background:#EFF8F7}
+*{box-sizing:border-box}
+input,select,button{font-family:inherit}
+@keyframes cfall{0%{transform:translateY(-10vh) rotate(0deg);opacity:1}85%{opacity:1}100%{transform:translateY(110vh) rotate(680deg);opacity:.6}}
+@keyframes popIn{0%{transform:translate(-50%,24px) scale(.85);opacity:0}100%{transform:translate(-50%,0) scale(1);opacity:1}}
+@keyframes glowPulse{0%,100%{box-shadow:0 4px 20px rgba(255,210,63,.28)}50%{box-shadow:0 8px 30px rgba(255,210,63,.55)}}
+@keyframes coralPulse{0%,100%{box-shadow:0 3px 14px rgba(239,108,74,.14)}50%{box-shadow:0 4px 20px rgba(239,108,74,.32)}}
+@keyframes crownBounce{0%,100%{transform:rotate(-10deg) translateY(0)}25%{transform:rotate(5deg) translateY(-3px)}50%{transform:rotate(-5deg) translateY(-6px)}75%{transform:rotate(8deg) translateY(-2px)}}
+</style>
+</helmet>
+<div style="min-height:100vh;font-family:'Noto Sans Thai',sans-serif;color:#1E3D3B;padding-bottom:70px">
+
+  <header style="background:linear-gradient(165deg,#1E8C86 0%,#2BA8A2 70%,#3CC4BD 100%);padding:30px 20px 96px;position:relative;overflow:hidden">
+    <div style="position:absolute;right:-40px;top:-50px;width:220px;height:220px;border-radius:50%;background:rgba(255,255,255,.07)"></div>
+    <div style="position:absolute;right:90px;bottom:-70px;width:160px;height:160px;border-radius:50%;background:rgba(255,255,255,.06)"></div>
+    <div style="max-width:1120px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;position:relative">
+      <div style="display:flex;flex-direction:column;align-items:flex-start">
+        <div style="position:relative;padding:14px 10px 4px">
+          <div style="position:absolute;left:50%;top:-4px;width:30px;height:44px;background:#FFD23F;border:3px solid #17403D;border-radius:6px;transform:translateX(-50%) rotate(-24deg) translateY(3px);transform-origin:bottom center"></div>
+          <div style="position:absolute;left:50%;top:-8px;width:30px;height:44px;background:#EF6C4A;border:3px solid #17403D;border-radius:6px;transform:translateX(-50%) rotate(-12deg);transform-origin:bottom center"></div>
+          <div style="position:absolute;left:50%;top:-10px;width:30px;height:44px;background:#FFF8E7;border:3px solid #17403D;border-radius:6px;transform:translateX(-50%);transform-origin:bottom center"></div>
+          <div style="position:absolute;left:50%;top:-8px;width:30px;height:44px;background:#5DADE2;border:3px solid #17403D;border-radius:6px;transform:translateX(-50%) rotate(12deg);transform-origin:bottom center"></div>
+          <div style="position:absolute;left:50%;top:-4px;width:30px;height:44px;background:#3CC4BD;border:3px solid #17403D;border-radius:6px;transform:translateX(-50%) rotate(24deg) translateY(3px);transform-origin:bottom center"></div>
+          <div style="position:relative;background:#FFF8E7;border:3px solid #17403D;transform:rotate(-3deg) skewX(-6deg);padding:4px 18px 6px;border-radius:8px;box-shadow:0 6px 0 rgba(23,64,61,.35);display:flex;align-items:baseline;gap:8px">
+            <span style="font:700 26px Mitr,sans-serif;color:#1E8C86;letter-spacing:2px;text-shadow:1px 1px 0 rgba(255,255,255,.8)">MY</span>
+            <span style="font:700 42px Mitr,sans-serif;color:#FFD23F;display:inline-block;transform:rotate(3deg);letter-spacing:1px;text-shadow:2px 2px 0 #17403D,-1px 1px 0 #17403D,1px -1px 0 #17403D,-1px -1px 0 #17403D">PORT</span>
+          </div>
+        </div>
+        <div style="position:relative;margin:12px 0 0 6px;transform:rotate(-2deg)">
+          <div style="position:absolute;left:-12px;top:5px;width:18px;height:24px;background:#F0E6CC;border:2px solid #17403D"></div>
+          <div style="position:absolute;right:-12px;top:5px;width:18px;height:24px;background:#F0E6CC;border:2px solid #17403D"></div>
+          <div style="position:relative;background:#FFF8E7;border:2px solid #17403D;padding:3px 16px;font:600 11px Mitr,sans-serif;letter-spacing:4px;color:#1E8C86">INVESTMENT TRACKER</div>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px;align-items:flex-end">
+        <div style="display:flex;align-items:center;gap:10px;background:#FFF8E7;border:3px solid #17403D;border-radius:999px;padding:5px 16px 5px 7px;box-shadow:0 4px 0 rgba(23,64,61,.35);transform:rotate(1.5deg)">
+          <div style="display:flex;align-items:center">
+            <img src="uploads/icons/dime.png" alt="Dime!" title="Dime!" style="width:38px;height:38px;border-radius:50%;border:2.5px solid #17403D;display:block;position:relative;z-index:3;background:#5DF591;transform:rotate(-6deg)">
+            <img src="uploads/icons/finnomena.png" alt="FINNOMENA" title="FINNOMENA" style="width:38px;height:38px;border-radius:50%;border:2.5px solid #17403D;display:block;position:relative;z-index:2;margin-left:-11px;background:#0B0B0D;transform:rotate(4deg)">
+            <img src="uploads/icons/streaming.png" alt="Streaming" title="Streaming" style="width:38px;height:38px;border-radius:50%;border:2.5px solid #17403D;display:block;position:relative;z-index:1;margin-left:-11px;background:#144A7C;transform:rotate(-4deg)">
+          </div>
+          <span style="font:600 13px Mitr,sans-serif;color:#1E8C86;letter-spacing:.5px">แอปที่ใช้ลงทุน</span>
+        </div>
+        <div style="background:rgba(255,255,255,.16);border:2px solid rgba(255,255,255,.35);border-radius:999px;padding:6px 16px;color:#fff;font:600 14px Mitr,sans-serif;display:flex;gap:8px;align-items:center">
+          <span>💱</span><span>USD/THB {{ fxF }}</span>
+        </div>
+        <div style="background:rgba(23,64,61,.25);border-radius:999px;padding:5px 14px;color:#DFF5F3;font-size:12.5px;font-weight:500">อัปเดตล่าสุด {{ todayF }}</div>
+      </div>
+    </div>
+  </header>
+
+  <nav style="max-width:1120px;margin:-58px auto 0;padding:0 20px;display:flex;gap:10px;flex-wrap:wrap;position:relative;z-index:5">
+    <sc-for list="{{ tabs }}" as="t" hint-placeholder-count="5">
+      <button onClick="{{ t.go }}" style="{{ t.style }}" style-active="transform:scale(.94)">
+        <span style="font-size:17px">{{ t.icon }}</span><span>{{ t.label }}</span>
+      </button>
+    </sc-for>
+  </nav>
+
+  <main style="max-width:1120px;margin:0 auto;padding:8px 20px 0">
+
+    <sc-if value="{{ isDash }}" hint-placeholder-val="{{ true }}">
+      <section data-screen-label="แดชบอร์ด">
+        <div style="display:flex;align-items:center;gap:10px;margin:26px 0 16px;padding-bottom:10px;border-bottom:3px dashed rgba(43,168,162,.3);flex-wrap:wrap">
+          <div style="width:36px;height:36px;background:#E8F6F5;border-radius:10px;display:grid;place-items:center;font-size:19px">📊</div>
+          <h2 style="margin:0;font:600 22px Mitr,sans-serif;color:#1E8C86">ภาพรวมพอร์ต</h2>
+          <div style="margin-left:auto;background:linear-gradient(180deg,#FFE47A,#FFD23F);border-radius:999px;padding:7px 18px;font:600 14px Mitr,sans-serif;color:#6B4D00;box-shadow:0 4px 16px rgba(255,210,63,.4);white-space:nowrap">⚡ XIRR +14.2% ต่อปี</div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px">
+          <div style="background:#fff;border-radius:16px;border-left:6px solid #2BA8A2;box-shadow:0 4px 20px rgba(43,168,162,.10);padding:16px 18px">
+            <div style="font-size:13px;color:#5A7D7A;font-weight:600">◈ มูลค่าพอร์ตรวมทุกสินทรัพย์</div>
+            <div style="font:700 28px Mitr,sans-serif;color:#1E8C86;margin-top:4px">฿{{ totalTHBF }}</div>
+            <div style="font-size:13px;color:#5A7D7A;margin-top:2px">≈ ${{ totalUSDF }}</div>
+          </div>
+          <div style="background:#fff;border-radius:16px;border-left:6px solid #FFD23F;animation:glowPulse 2.4s infinite;padding:16px 18px">
+            <div style="font-size:13px;color:#5A7D7A;font-weight:600">△ กำไร/ขาดทุนยังไม่รับรู้</div>
+            <div style="font:700 28px Mitr,sans-serif;margin-top:4px;color:{{ plColor }}">{{ plF }}</div>
+            <div style="font-size:13px;font-weight:600;margin-top:2px;color:{{ plColor }}">{{ plPctF }} จากต้นทุน (ไม่รวมเงินสด)</div>
+          </div>
+          <div style="background:#fff;border-radius:16px;border-left:6px solid #5DADE2;box-shadow:0 4px 16px rgba(93,173,226,.18);padding:16px 18px">
+            <div style="font-size:13px;color:#5A7D7A;font-weight:600">◎ เงินลงทุนสะสมทั้งหมด</div>
+            <div style="font:700 28px Mitr,sans-serif;color:#2E6E9E;margin-top:4px">฿{{ investedAllF }}</div>
+            <div style="font-size:13px;color:#5A7D7A;margin-top:2px">≈ ${{ investedAllUSDF }}</div>
+          </div>
+          <div style="background:#fff;border-radius:16px;border-left:6px solid #EF6C4A;box-shadow:0 4px 16px rgba(239,108,74,.16);padding:16px 18px">
+            <div style="font-size:13px;color:#5A7D7A;font-weight:600">🪙 รายได้รับรู้แล้ว (ปันผล+ขาย)</div>
+            <div style="font:700 28px Mitr,sans-serif;color:#D45233;margin-top:4px">฿{{ realizedTotalF }}</div>
+            <div style="font-size:13px;color:#5A7D7A;margin-top:2px">ปันผลสุทธิ ฿{{ divTotalF }} · กำไรขาย ฿{{ realizedF }}</div>
+          </div>
+        </div>
+
+        <div style="background:#fff;border-radius:16px;box-shadow:0 4px 20px rgba(43,168,162,.10);padding:18px 20px;margin-top:16px">
+          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+            <div style="font:600 17px Mitr,sans-serif;color:#1E8C86">📈 มูลค่าพอร์ตตามเวลา (฿)</div>
+            <div style="display:flex;gap:14px;margin-left:auto;font-size:12.5px;color:#5A7D7A;align-items:center">
+              <span style="display:flex;align-items:center;gap:6px"><span style="width:18px;height:4px;border-radius:2px;background:#2BA8A2;display:inline-block"></span>มูลค่าพอร์ต</span>
+              <span style="display:flex;align-items:center;gap:6px"><span style="width:18px;height:0;border-top:3px dashed #5DADE2;display:inline-block"></span>เงินลงทุนสะสม</span>
+            </div>
+          </div>
+          <svg viewBox="0 0 660 250" style="width:100%;height:auto;display:block;margin-top:10px">
+            <sc-for list="{{ yTicks }}" as="g" hint-placeholder-count="5">
+              <line x1="48" x2="648" y1="{{ g.y }}" y2="{{ g.y }}" style="stroke:#E3F0EE;stroke-width:1.5"></line>
+              <text x="42" y="{{ g.ty }}" style="fill:#8AA8A5;font-size:11px;text-anchor:end;font-family:Mitr">{{ g.label }}</text>
+            </sc-for>
+            <path d="{{ areaPath }}" style="fill:rgba(43,168,162,.12)"></path>
+            <path d="{{ investPath }}" style="fill:none;stroke:#5DADE2;stroke-width:2.5;stroke-dasharray:7 5;stroke-linecap:round"></path>
+            <path d="{{ valuePath }}" style="fill:none;stroke:#2BA8A2;stroke-width:3.5;stroke-linecap:round;stroke-linejoin:round"></path>
+            <circle cx="{{ lastX }}" cy="{{ lastY }}" r="7" style="fill:#FFD23F;stroke:#17403D;stroke-width:2.5"></circle>
+            <sc-for list="{{ xTicks }}" as="g" hint-placeholder-count="5">
+              <text x="{{ g.x }}" y="244" style="fill:#8AA8A5;font-size:11px;text-anchor:middle;font-family:Mitr">{{ g.label }}</text>
+            </sc-for>
+          </svg>
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:14px;margin-top:14px">
+          <div style="background:#fff;border-radius:16px;box-shadow:0 4px 20px rgba(43,168,162,.10);padding:18px 20px">
+            <div style="font:600 17px Mitr,sans-serif;color:#1E8C86">🍩 สัดส่วนตามประเภทสินทรัพย์</div>
+            <div style="display:flex;gap:20px;align-items:center;margin-top:14px;flex-wrap:wrap">
+              <div style="width:170px;height:170px;border-radius:50%;flex:none;background:{{ donutGradient }};display:grid;place-items:center;box-shadow:0 4px 20px rgba(43,168,162,.2)">
+                <div style="width:100px;height:100px;border-radius:50%;background:#fff;display:grid;place-items:center;text-align:center">
+                  <div>
+                    <div style="font:700 20px Mitr,sans-serif;color:#1E8C86">{{ totalShortF }}</div>
+                    <div style="font-size:11.5px;color:#5A7D7A">มูลค่ารวม</div>
+                  </div>
+                </div>
+              </div>
+              <div style="flex:1;min-width:190px;display:flex;flex-direction:column;gap:9px">
+                <sc-for list="{{ donutLegend }}" as="d" hint-placeholder-count="4">
+                  <div style="display:flex;align-items:center;gap:8px;font-size:13px">
+                    <span style="width:12px;height:12px;border-radius:4px;flex:none;background:{{ d.color }};display:inline-block"></span>
+                    <span style="flex:none">{{ d.icon }}</span>
+                    <span style="font-weight:600">{{ d.label }}</span>
+                    <span style="color:#8AA8A5;font-size:12px">฿{{ d.valF }}</span>
+                    <span style="color:#5A7D7A;margin-left:auto;font-weight:600">{{ d.pctF }}</span>
+                  </div>
+                </sc-for>
+              </div>
+            </div>
+          </div>
+          <div style="background:#fff;border-radius:16px;box-shadow:0 4px 20px rgba(43,168,162,.10);padding:18px 20px">
+            <div style="font:600 17px Mitr,sans-serif;color:#1E8C86">⚖️ กำไร/ขาดทุนรายตัว (เทียบเป็น ฿)</div>
+            <div style="display:flex;flex-direction:column;gap:10px;margin-top:16px">
+              <sc-for list="{{ plBars }}" as="b" hint-placeholder-count="7">
+                <div style="display:flex;align-items:center;gap:10px">
+                  <span style="font:600 12px Mitr,sans-serif;width:86px;flex:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ b.sym }}</span>
+                  <div style="flex:1;height:18px;background:#EFF8F7;border-radius:999px;overflow:hidden">
+                    <div style="height:18px;border-radius:999px;width:{{ b.w }};background:{{ b.color }};transition:width .5s ease"></div>
+                  </div>
+                  <span style="font-size:13px;font-weight:700;width:88px;text-align:right;color:{{ b.color }}">{{ b.plF }}</span>
+                </div>
+              </sc-for>
+            </div>
+          </div>
+        </div>
+      </section>
+    </sc-if>
+
+    <sc-if value="{{ isHold }}" hint-placeholder-val="{{ false }}">
+      <section data-screen-label="สรุปพอร์ต">
+        <div style="display:flex;align-items:center;gap:10px;margin:26px 0 16px;padding-bottom:10px;border-bottom:3px dashed rgba(43,168,162,.3);flex-wrap:wrap">
+          <div style="width:36px;height:36px;background:#E8F6F5;border-radius:10px;display:grid;place-items:center;font-size:19px">🏆</div>
+          <h2 style="margin:0;font:600 22px Mitr,sans-serif;color:#1E8C86">สรุปพอร์ตรายสินทรัพย์</h2>
+          <div style="margin-left:auto;font-size:13px;color:#5A7D7A">แยกตามประเภท · จัดอันดับตาม กำไร/ขาดทุน (%)</div>
+        </div>
+
+        <sc-for list="{{ classSections }}" as="cs" hint-placeholder-count="3">
+          <div style="margin-bottom:22px">
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap">
+              <div style="display:flex;align-items:center;gap:8px;background:#fff;border:2.5px solid #17403D;border-radius:999px;padding:5px 16px;font:600 15px Mitr,sans-serif;color:#1E8C86;box-shadow:0 3px 0 rgba(23,64,61,.25)">
+                <span>{{ cs.icon }}</span><span>{{ cs.label }}</span>
+                <span style="background:{{ cs.color }};color:#17403D;border-radius:999px;padding:1px 9px;font:600 12px Mitr,sans-serif">{{ cs.count }}</span>
+              </div>
+              <div style="font-size:13px;color:#5A7D7A">มูลค่า <b style="font-family:Mitr;color:#1E8C86">฿{{ cs.valF }}</b> · พอร์ต {{ cs.pctF }}</div>
+              <div style="margin-left:auto;font:600 13.5px Mitr,sans-serif;color:{{ cs.plColor }}">{{ cs.plF }} ({{ cs.plPctF }})</div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:12px">
+              <sc-for list="{{ cs.rows }}" as="h" hint-placeholder-count="3">
+                <div style="{{ h.rowStyle }}">
+                  <div style="{{ h.rankStyle }}">{{ h.rankLabel }}</div>
+                  <div style="{{ h.avatarStyle }}">{{ h.avatarLabel }}</div>
+                  <div style="min-width:150px;flex:1">
+                    <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">
+                      <span style="font:600 15px Mitr,sans-serif">{{ h.sym }}</span>
+                      <sc-if value="{{ h.hasApp }}" hint-placeholder-val="{{ false }}"><img src="{{ h.appImg }}" alt="{{ h.appName }}" title="{{ h.appName }}" style="width:19px;height:19px;border-radius:50%;border:1.5px solid #17403D;display:block"></sc-if>
+                      <sc-if value="{{ h.isTop }}" hint-placeholder-val="{{ false }}"><span style="animation:crownBounce 1.5s infinite;display:inline-block;font-size:16px">👑</span></sc-if>
+                      <sc-if value="{{ h.isLoss }}" hint-placeholder-val="{{ false }}"><span style="background:#EF6C4A;color:#fff;font:600 10px Mitr,sans-serif;padding:2px 8px;border-radius:999px;letter-spacing:1px">ขาดทุน</span></sc-if>
+                    </div>
+                    <div style="font-size:12px;color:#5A7D7A;margin-top:1px">{{ h.name }}</div>
+                    <div style="font-size:12px;color:#8AA8A5;margin-top:3px">{{ h.unitsLine }}</div>
+                  </div>
+                  <div style="text-align:right;min-width:110px">
+                    <div style="font-size:11.5px;color:#8AA8A5">{{ h.priceLabel }}</div>
+                    <div style="font:600 15px Mitr,sans-serif">{{ h.priceNF }}</div>
+                    <div style="font-size:11.5px;color:#8AA8A5;margin-top:3px">{{ h.divLine }}</div>
+                  </div>
+                  <div style="text-align:right;min-width:130px">
+                    <div style="font-size:11.5px;color:#8AA8A5">มูลค่าปัจจุบัน</div>
+                    <div style="font:700 18px Mitr,sans-serif;color:#1E8C86">{{ h.valNF }}</div>
+                    <div style="font-size:12px;color:#5A7D7A">{{ h.subVal }}</div>
+                  </div>
+                  <div style="text-align:right;min-width:120px">
+                    <div style="display:inline-block;background:{{ h.plBg }};color:{{ h.plColor }};border-radius:999px;padding:5px 13px;font:600 14px Mitr,sans-serif">{{ h.plF }}</div>
+                    <div style="font-size:12.5px;font-weight:700;margin-top:4px;color:{{ h.plColor }}">{{ h.plPctF }}</div>
+                  </div>
+                  <div style="min-width:90px">
+                    <div style="font-size:11.5px;color:#8AA8A5;text-align:right">พอร์ต {{ h.allocF }}</div>
+                    <div style="height:8px;background:#EFF8F7;border-radius:999px;margin-top:5px;overflow:hidden">
+                      <div style="height:8px;border-radius:999px;background:{{ h.allocColor }};width:{{ h.allocW }}"></div>
+                    </div>
+                  </div>
+                </div>
+              </sc-for>
+            </div>
+          </div>
+        </sc-for>
+
+        <div style="margin-bottom:22px">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap">
+            <div style="display:flex;align-items:center;gap:8px;background:#fff;border:2.5px solid #17403D;border-radius:999px;padding:5px 16px;font:600 15px Mitr,sans-serif;color:#1E8C86;box-shadow:0 3px 0 rgba(23,64,61,.25)">
+              <span>💵</span><span>เงินสด</span>
+              <span style="background:#B0C5C2;color:#17403D;border-radius:999px;padding:1px 9px;font:600 12px Mitr,sans-serif">{{ cashCount }}</span>
+            </div>
+            <div style="font-size:13px;color:#5A7D7A">รวม <b style="font-family:Mitr;color:#1E8C86">฿{{ cashTotalF }}</b> · พอร์ต {{ cashPctF }}</div>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px">
+            <sc-for list="{{ cashRows }}" as="c" hint-placeholder-count="4">
+              <div style="background:#fff;border-radius:14px;border-left:6px solid #B0C5C2;box-shadow:0 4px 16px rgba(43,168,162,.08);padding:14px 16px;display:flex;align-items:center;gap:12px">
+                <sc-if value="{{ c.hasApp }}" hint-placeholder-val="{{ false }}"><img src="{{ c.appImg }}" alt="{{ c.appName }}" style="width:36px;height:36px;flex:none;border-radius:50%;border:2px solid #17403D;display:block"></sc-if>
+                <sc-if value="{{ c.noApp }}" hint-placeholder-val="{{ false }}"><div style="width:36px;height:36px;flex:none;border-radius:50%;border:2px solid #17403D;background:#E8F6F5;display:grid;place-items:center;font-size:17px">🏦</div></sc-if>
+                <div style="flex:1;min-width:0">
+                  <div style="font-size:13.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ c.name }}</div>
+                  <div style="font-size:11.5px;color:#8AA8A5">{{ c.appName }} · {{ c.ccy }}</div>
+                </div>
+                <div style="text-align:right">
+                  <div style="font:700 16px Mitr,sans-serif;color:#1E8C86">{{ c.amountNF }}</div>
+                  <div style="font-size:11.5px;color:#8AA8A5">{{ c.subVal }}</div>
+                </div>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+
+        <div style="background:#1E8C86;border-radius:16px;padding:16px 20px;margin-top:14px;display:flex;gap:24px;flex-wrap:wrap;color:#fff;box-shadow:0 4px 20px rgba(43,168,162,.3)">
+          <div><div style="font-size:12px;opacity:.75">มูลค่ารวมทุกสินทรัพย์</div><div style="font:700 20px Mitr,sans-serif">฿{{ totalTHBF }}</div></div>
+          <div><div style="font-size:12px;opacity:.75">ต้นทุนส่วนลงทุน</div><div style="font:700 20px Mitr,sans-serif">฿{{ totalCostF }}</div></div>
+          <div><div style="font-size:12px;opacity:.75">กำไร/ขาดทุน</div><div style="font:700 20px Mitr,sans-serif;color:#FFD23F">{{ plF }} ({{ plPctF }})</div></div>
+          <div style="margin-left:auto;text-align:right"><div style="font-size:12px;opacity:.75">เงินสดรวม</div><div style="font:700 20px Mitr,sans-serif">฿{{ cashTotalF }}</div></div>
+        </div>
+      </section>
+    </sc-if>
+
+    <sc-if value="{{ isAdd }}" hint-placeholder-val="{{ false }}">
+      <section data-screen-label="เพิ่มรายการใหม่">
+        <div style="display:flex;align-items:center;gap:10px;margin:26px 0 16px;padding-bottom:10px;border-bottom:3px dashed rgba(43,168,162,.3)">
+          <div style="width:36px;height:36px;background:#E8F6F5;border-radius:10px;display:grid;place-items:center;font-size:19px">➕</div>
+          <h2 style="margin:0;font:600 22px Mitr,sans-serif;color:#1E8C86">เพิ่มรายการใหม่</h2>
+        </div>
+        <div style="background:#fff;border-radius:20px;box-shadow:0 4px 20px rgba(43,168,162,.10);padding:24px;max-width:720px">
+          <div style="display:flex;align-items:center;gap:10px;font-size:13.5px;color:#5A7D7A;background:#E8F6F5;border-radius:12px;padding:10px 14px;margin-bottom:20px">
+            <img src="uploads/icons/dime.png" alt="Dime!" style="width:28px;height:28px;flex:none;border-radius:50%;border:2px solid #17403D;display:block">
+            <span>💡 เลือก<b>ประเภทสินทรัพย์</b>และ<b>สกุลเงิน</b>ก่อน — ระบบคำนวณ<b>จำนวนหน่วย</b>และ<b>กระแสเงินสด</b>ให้อัตโนมัติ</span>
+          </div>
+
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px">
+            <sc-for list="{{ clsChips }}" as="c" hint-placeholder-count="4">
+              <button onClick="{{ c.go }}" style="{{ c.style }}" style-active="transform:scale(.94)"><span>{{ c.icon }}</span><span>{{ c.label }}</span></button>
+            </sc-for>
+          </div>
+
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px">
+            <div>
+              <div style="font-size:13px;font-weight:600;color:#1E8C86;margin-bottom:6px">วันที่</div>
+              <input type="date" value="{{ formDate }}" onChange="{{ setDate }}" style="width:100%;background:#FFF8E7;border:2px solid rgba(30,140,134,.18);border-radius:12px;padding:12px 14px;font-size:15px;color:#1E3D3B;outline:none" style-focus="border-color:#2BA8A2;box-shadow:0 0 0 4px rgba(43,168,162,.15)">
+            </div>
+            <div>
+              <div style="font-size:13px;font-weight:600;color:#1E8C86;margin-bottom:6px">เวลา (ไม่บังคับ)</div>
+              <input type="time" value="{{ formTime }}" onChange="{{ setTime }}" style="width:100%;background:#FFF8E7;border:2px solid rgba(30,140,134,.18);border-radius:12px;padding:12px 14px;font-size:15px;color:#1E3D3B;outline:none" style-focus="border-color:#2BA8A2;box-shadow:0 0 0 4px rgba(43,168,162,.15)">
+            </div>
+            <div>
+              <div style="font-size:13px;font-weight:600;color:#1E8C86;margin-bottom:6px">ประเภทรายการ</div>
+              <sc-if value="{{ isCashCls }}" hint-placeholder-val="{{ false }}">
+                <select value="{{ formType }}" onChange="{{ setType }}" style="width:100%;background:#FFF8E7;border:2px solid rgba(30,140,134,.18);border-radius:12px;padding:12px 14px;font-size:15px;color:#1E3D3B;outline:none" style-focus="border-color:#2BA8A2;box-shadow:0 0 0 4px rgba(43,168,162,.15)">
+                  <option value="ฝาก">ฝากเข้า</option>
+                  <option value="ถอน">ถอนออก</option>
+                </select>
+              </sc-if>
+              <sc-if value="{{ notCashCls }}" hint-placeholder-val="{{ true }}">
+                <select value="{{ formType }}" onChange="{{ setType }}" style="width:100%;background:#FFF8E7;border:2px solid rgba(30,140,134,.18);border-radius:12px;padding:12px 14px;font-size:15px;color:#1E3D3B;outline:none" style-focus="border-color:#2BA8A2;box-shadow:0 0 0 4px rgba(43,168,162,.15)">
+                  <option value="ซื้อ">ซื้อ</option>
+                  <option value="ขาย">ขาย</option>
+                  <option value="ปันผล">ปันผล</option>
+                  <option value="ภาษี">ภาษี</option>
+                  <option value="อื่นๆ">อื่นๆ (ค่าธรรมเนียม)</option>
+                </select>
+              </sc-if>
+            </div>
+            <div>
+              <div style="font-size:13px;font-weight:600;color:#1E8C86;margin-bottom:6px">สกุลเงิน</div>
+              <select value="{{ formCcy }}" onChange="{{ setCcy }}" style="width:100%;background:#FFF8E7;border:2px solid rgba(30,140,134,.18);border-radius:12px;padding:12px 14px;font-size:15px;color:#1E3D3B;outline:none" style-focus="border-color:#2BA8A2;box-shadow:0 0 0 4px rgba(43,168,162,.15)">
+                <option value="USD">USD ($)</option>
+                <option value="THB">บาท (฿)</option>
+              </select>
+            </div>
+            <div>
+              <div style="font-size:13px;font-weight:600;color:#1E8C86;margin-bottom:6px">{{ symLabel }}</div>
+              <input list="symlist" value="{{ formSym }}" onChange="{{ setSym }}" placeholder="{{ symPlaceholder }}" style="width:100%;background:#FFF8E7;border:2px solid rgba(30,140,134,.18);border-radius:12px;padding:12px 14px;font-size:15px;color:#1E3D3B;outline:none" style-focus="border-color:#2BA8A2;box-shadow:0 0 0 4px rgba(43,168,162,.15)">
+              <datalist id="symlist">
+                <sc-for list="{{ symOptions }}" as="s" hint-placeholder-count="7"><option value="{{ s.sym }}"></option></sc-for>
+              </datalist>
+            </div>
+            <div>
+              <div style="font-size:13px;font-weight:600;color:#1E8C86;margin-bottom:6px">{{ amtLabel }}</div>
+              <div style="display:flex;gap:8px;align-items:stretch">
+                <button onClick="{{ amtMinus }}" style="width:46px;flex:none;border:2px solid rgba(212,82,51,.35);background:#FFECE5;color:#D45233;border-radius:12px;font:700 20px Mitr,sans-serif;cursor:pointer" style-active="transform:scale(.92)">−</button>
+                <input type="number" step="0.01" value="{{ formAmount }}" onChange="{{ setAmount }}" placeholder="0.00" style="flex:1;min-width:0;background:#FFF8E7;border:2px solid rgba(30,140,134,.18);border-radius:12px;padding:12px 14px;font-size:15px;color:#1E3D3B;outline:none" style-focus="border-color:#2BA8A2;box-shadow:0 0 0 4px rgba(43,168,162,.15)">
+                <button onClick="{{ amtPlus }}" style="width:46px;flex:none;border:2px solid rgba(43,168,162,.35);background:#E8F6F5;color:#1E8C86;border-radius:12px;font:700 20px Mitr,sans-serif;cursor:pointer" style-active="transform:scale(.92)">+</button>
+              </div>
+            </div>
+            <sc-if value="{{ notCashCls }}" hint-placeholder-val="{{ true }}">
+              <div>
+                <div style="font-size:13px;font-weight:600;color:#1E8C86;margin-bottom:6px">{{ priceLabel }}</div>
+                <input type="number" step="0.001" value="{{ formPrice }}" onChange="{{ setPrice }}" placeholder="0.000" style="width:100%;background:#FFF8E7;border:2px solid rgba(30,140,134,.18);border-radius:12px;padding:12px 14px;font-size:15px;color:#1E3D3B;outline:none" style-focus="border-color:#2BA8A2;box-shadow:0 0 0 4px rgba(43,168,162,.15)">
+              </div>
+            </sc-if>
+            <div style="grid-column:1/-1">
+              <div style="font-size:13px;font-weight:600;color:#1E8C86;margin-bottom:6px">หมายเหตุ (ไม่บังคับ)</div>
+              <input value="{{ formNote }}" onChange="{{ setNote }}" placeholder="เช่น DCA ประจำสัปดาห์" style="width:100%;background:#FFF8E7;border:2px solid rgba(30,140,134,.18);border-radius:12px;padding:12px 14px;font-size:15px;color:#1E3D3B;outline:none" style-focus="border-color:#2BA8A2;box-shadow:0 0 0 4px rgba(43,168,162,.15)">
+            </div>
+          </div>
+          <div style="margin-top:18px;background:#E8F6F5;border:2px dashed rgba(43,168,162,.35);border-radius:14px;padding:12px 16px;display:flex;gap:20px;flex-wrap:wrap;font-size:14px">
+            <span>🔢 จำนวนหน่วย ≈ <b style="font-family:Mitr">{{ previewShares }}</b></span>
+            <span>💸 กระแสเงินสด <b style="font-family:Mitr;color:{{ previewCashColor }}">{{ previewCash }}</b></span>
+            <span>🇹🇭 ≈ <b style="font-family:Mitr">฿{{ previewTHB }}</b></span>
+          </div>
+          <div style="display:flex;gap:12px;margin-top:20px;flex-wrap:wrap">
+            <button onClick="{{ save }}" style="flex:1;min-width:220px;height:54px;border:none;border-radius:999px;background:linear-gradient(180deg,#FFE47A,#FFD23F);color:#6B4D00;font:600 18px Mitr,sans-serif;cursor:pointer;box-shadow:0 4px 20px rgba(255,210,63,.4);letter-spacing:1px;transition:transform .2s cubic-bezier(.34,1.56,.64,1)" style-hover="box-shadow:0 6px 26px rgba(255,210,63,.55)" style-active="transform:scale(.95)">🪙 บันทึกรายการ</button>
+            <button onClick="{{ clearForm }}" style="height:54px;padding:0 26px;border:2px solid rgba(30,140,134,.25);border-radius:999px;background:#fff;color:#1E8C86;font:600 15px Mitr,sans-serif;cursor:pointer" style-active="transform:scale(.95)">ล้างฟอร์ม</button>
+          </div>
+        </div>
+      </section>
+    </sc-if>
+
+    <sc-if value="{{ isLog }}" hint-placeholder-val="{{ false }}">
+      <section data-screen-label="รายการซื้อขาย">
+        <div style="display:flex;align-items:center;gap:10px;margin:26px 0 16px;padding-bottom:10px;border-bottom:3px dashed rgba(43,168,162,.3);flex-wrap:wrap">
+          <div style="width:36px;height:36px;background:#E8F6F5;border-radius:10px;display:grid;place-items:center;font-size:19px">📜</div>
+          <h2 style="margin:0;font:600 22px Mitr,sans-serif;color:#1E8C86">ประวัติรายการซื้อขาย</h2>
+          <div style="margin-left:auto;font-size:13px;color:#5A7D7A">{{ txCountF }} รายการ</div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
+          <sc-for list="{{ filterChips }}" as="c" hint-placeholder-count="7">
+            <button onClick="{{ c.go }}" style="{{ c.style }}" style-active="transform:scale(.94)">{{ c.label }}</button>
+          </sc-for>
+        </div>
+        <div style="background:#fff;border-radius:16px;box-shadow:0 4px 20px rgba(43,168,162,.10);overflow-x:auto">
+          <div style="min-width:880px">
+            <div style="display:grid;grid-template-columns:52px 130px 84px 130px 100px 100px 100px 110px 1fr;gap:8px;padding:14px 18px;background:#E8F6F5;font-size:12px;font-weight:700;color:#1E8C86">
+              <span>ลำดับ</span><span>วันที่-เวลา</span><span>ประเภท</span><span>สินทรัพย์</span><span style="text-align:right">จำนวนเงิน</span><span style="text-align:right">ราคา/หน่วย</span><span style="text-align:right">จำนวนหน่วย</span><span style="text-align:right">กระแสเงินสด</span><span>หมายเหตุ</span>
+            </div>
+            <sc-for list="{{ txRows }}" as="t" hint-placeholder-count="8">
+              <div style="display:grid;grid-template-columns:52px 130px 84px 130px 100px 100px 100px 110px 1fr;gap:8px;padding:13px 18px;border-top:1.5px dashed rgba(43,168,162,.15);font-size:13.5px;align-items:center">
+                <span style="color:#8AA8A5;font-family:Mitr">{{ t.no }}</span>
+                <span style="color:#5A7D7A;font-size:12.5px">{{ t.dt }}</span>
+                <span><span style="{{ t.badgeStyle }}">{{ t.type }}</span></span>
+                <span style="font:600 12.5px Mitr,sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ t.sym }}</span>
+                <span style="text-align:right;font-family:Mitr">{{ t.amountF }}</span>
+                <span style="text-align:right;font-family:Mitr;color:#5A7D7A">{{ t.priceF }}</span>
+                <span style="text-align:right;font-family:Mitr;color:#5A7D7A">{{ t.sharesF }}</span>
+                <span style="text-align:right;font:600 13.5px Mitr,sans-serif;color:{{ t.cashColor }}">{{ t.cashF }}</span>
+                <span style="color:#8AA8A5;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ t.note }}</span>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+      </section>
+    </sc-if>
+
+    <sc-if value="{{ isPrice }}" hint-placeholder-val="{{ false }}">
+      <section data-screen-label="ราคาและFX">
+        <div style="display:flex;align-items:center;gap:10px;margin:26px 0 16px;padding-bottom:10px;border-bottom:3px dashed rgba(43,168,162,.3)">
+          <div style="width:36px;height:36px;background:#E8F6F5;border-radius:10px;display:grid;place-items:center;font-size:19px">💱</div>
+          <h2 style="margin:0;font:600 22px Mitr,sans-serif;color:#1E8C86">อัปเดตราคา & อัตราแลกเปลี่ยน</h2>
+        </div>
+        <div style="background:linear-gradient(120deg,#FFF8E7,#FFE47A55);border:2px solid rgba(230,184,0,.35);border-radius:20px;padding:20px 24px;display:flex;gap:20px;align-items:center;flex-wrap:wrap;box-shadow:0 4px 20px rgba(255,210,63,.25)">
+          <div style="font-size:34px">💱</div>
+          <div>
+            <div style="font:600 16px Mitr,sans-serif;color:#6B4D00">อัตราแลกเปลี่ยน USD → THB</div>
+            <div style="font-size:12.5px;color:#8A7430">แก้ตัวเลขแล้วมูลค่า ฿ ทุกหน้าจะอัปเดตทันที</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;margin-left:auto">
+            <span style="font:700 20px Mitr,sans-serif;color:#6B4D00">$1 =</span>
+            <input type="number" step="0.05" value="{{ fx }}" onChange="{{ setFx }}" style="width:110px;background:#fff;border:2px solid rgba(230,184,0,.5);border-radius:12px;padding:12px 14px;font:700 18px Mitr,sans-serif;color:#6B4D00;outline:none;text-align:right" style-focus="box-shadow:0 0 0 4px rgba(255,210,63,.3)">
+            <span style="font:700 20px Mitr,sans-serif;color:#6B4D00">บาท</span>
+          </div>
+        </div>
+
+        <sc-for list="{{ priceGroups }}" as="pg" hint-placeholder-count="4">
+          <div>
+            <div style="display:flex;align-items:center;gap:8px;margin:24px 0 12px;font:600 16px Mitr,sans-serif;color:#1E8C86">
+              <sc-if value="{{ pg.hasApp }}" hint-placeholder-val="{{ false }}"><img src="{{ pg.appImg }}" alt="{{ pg.appName }}" style="width:24px;height:24px;border-radius:50%;border:2px solid #17403D;display:block"></sc-if>
+              <span>{{ pg.title }}</span>
+              <span style="font:500 12.5px 'Noto Sans Thai',sans-serif;color:#8AA8A5">{{ pg.subtitle }}</span>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:10px">
+              <sc-for list="{{ pg.rows }}" as="r" hint-placeholder-count="3">
+                <div style="background:#fff;border-radius:14px;border-left:6px solid {{ pg.accent }};box-shadow:0 4px 20px rgba(43,168,162,.08);padding:12px 16px;display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+                  <div style="width:44px;height:44px;flex:none;border-radius:11px;background:#1E8C86;color:#fff;display:grid;place-items:center;font:700 11px Mitr,sans-serif;text-align:center;padding:2px;overflow:hidden">{{ r.avatarLabel }}</div>
+                  <div style="flex:1;min-width:150px">
+                    <div style="font:600 14.5px Mitr,sans-serif">{{ r.sym }}</div>
+                    <div style="font-size:12px;color:#8AA8A5">{{ r.name }}</div>
+                  </div>
+                  <div style="font-size:12px;color:#8AA8A5">{{ pg.source }} · {{ todayF }}</div>
+                  <div style="display:flex;align-items:center;gap:8px">
+                    <span style="font:600 14px Mitr,sans-serif;color:#8AA8A5">{{ r.cur }}</span>
+                    <input type="number" step="0.01" value="{{ r.price }}" onChange="{{ r.onChange }}" style="width:110px;background:#FFF8E7;border:2px solid rgba(30,140,134,.18);border-radius:11px;padding:10px 12px;font:600 15px Mitr,sans-serif;color:#1E3D3B;outline:none;text-align:right" style-focus="border-color:#2BA8A2;box-shadow:0 0 0 4px rgba(43,168,162,.15)">
+                  </div>
+                </div>
+              </sc-for>
+            </div>
+          </div>
+        </sc-for>
+
+        <div style="display:flex;align-items:center;gap:8px;margin:24px 0 12px;font:600 16px Mitr,sans-serif;color:#1E8C86">💵 เงินสด <span style="font:500 12.5px 'Noto Sans Thai',sans-serif;color:#8AA8A5">— อัปเดตยอดคงเหลือแต่ละแหล่ง</span></div>
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <sc-for list="{{ cashEditRows }}" as="r" hint-placeholder-count="4">
+            <div style="background:#fff;border-radius:14px;border-left:6px solid #B0C5C2;box-shadow:0 4px 20px rgba(43,168,162,.08);padding:12px 16px;display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+              <sc-if value="{{ r.hasApp }}" hint-placeholder-val="{{ false }}"><img src="{{ r.appImg }}" alt="{{ r.appName }}" style="width:36px;height:36px;flex:none;border-radius:50%;border:2px solid #17403D;display:block"></sc-if>
+              <sc-if value="{{ r.noApp }}" hint-placeholder-val="{{ false }}"><div style="width:36px;height:36px;flex:none;border-radius:50%;border:2px solid #17403D;background:#E8F6F5;display:grid;place-items:center;font-size:17px">🏦</div></sc-if>
+              <div style="flex:1;min-width:150px">
+                <div style="font-size:13.5px;font-weight:600">{{ r.name }}</div>
+                <div style="font-size:11.5px;color:#8AA8A5">{{ r.appName }} · {{ r.ccy }}</div>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px">
+                <span style="font:600 14px Mitr,sans-serif;color:#8AA8A5">{{ r.cur }}</span>
+                <input type="number" step="0.01" value="{{ r.amount }}" onChange="{{ r.onChange }}" style="width:130px;background:#FFF8E7;border:2px solid rgba(30,140,134,.18);border-radius:11px;padding:10px 12px;font:600 15px Mitr,sans-serif;color:#1E3D3B;outline:none;text-align:right" style-focus="border-color:#2BA8A2;box-shadow:0 0 0 4px rgba(43,168,162,.15)">
+              </div>
+            </div>
+          </sc-for>
+        </div>
+
+        <div style="display:flex;align-items:center;gap:8px;margin:24px 0 12px;font:600 16px Mitr,sans-serif;color:#8AA8A5">○ หุ้นที่ปิดสถานะแล้ว <span style="font:500 12.5px 'Noto Sans Thai',sans-serif;color:#B0C5C2">— ไม่ต้องอัปเดตบ่อย</span></div>
+        <div style="display:flex;flex-direction:column;gap:8px;opacity:.75">
+          <sc-for list="{{ closedRows }}" as="r" hint-placeholder-count="3">
+            <div style="background:#fff;border-radius:12px;border-left:6px solid #D9E6E4;padding:10px 16px;display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+              <div style="width:38px;height:38px;flex:none;border-radius:10px;background:#B0C5C2;color:#fff;display:grid;place-items:center;font:700 11px Mitr,sans-serif">{{ r.sym }}</div>
+              <div style="flex:1;min-width:150px">
+                <div style="font:600 13.5px Mitr,sans-serif;color:#5A7D7A">{{ r.sym }}</div>
+                <div style="font-size:11.5px;color:#8AA8A5">{{ r.name }}</div>
+              </div>
+              <div style="font:600 14px Mitr,sans-serif;color:#8AA8A5">${{ r.priceF }}</div>
+            </div>
+          </sc-for>
+        </div>
+      </section>
+    </sc-if>
+
+  </main>
+
+  {{ confettiEl }}
+  <sc-if value="{{ showToast }}" hint-placeholder-val="{{ false }}">
+    <div style="position:fixed;left:50%;bottom:30px;z-index:1000;animation:popIn .35s cubic-bezier(.34,1.56,.64,1) both;background:{{ toastBg }};color:{{ toastColor }};border:3px solid #17403D;border-radius:999px;padding:13px 26px;font:600 16px Mitr,sans-serif;box-shadow:0 8px 32px rgba(0,0,0,.18);white-space:nowrap">{{ toastMsg }}</div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{
+  &quot;defaultTab&quot;: { &quot;editor&quot;: &quot;enum&quot;, &quot;options&quot;: [&quot;dashboard&quot;, &quot;holdings&quot;, &quot;add&quot;, &quot;log&quot;, &quot;prices&quot;], &quot;default&quot;: &quot;dashboard&quot;, &quot;tsType&quot;: &quot;string&quot;, &quot;section&quot;: &quot;พฤติกรรม&quot; },
+  &quot;confetti&quot;: { &quot;editor&quot;: &quot;boolean&quot;, &quot;default&quot;: true, &quot;tsType&quot;: &quot;boolean&quot;, &quot;section&quot;: &quot;พฤติกรรม&quot; },
+  &quot;fxRate&quot;: { &quot;editor&quot;: &quot;float&quot;, &quot;default&quot;: 36.5, &quot;min&quot;: 25, &quot;max&quot;: 45, &quot;step&quot;: 0.05, &quot;unit&quot;: &quot;฿/$&quot;, &quot;tsType&quot;: &quot;number&quot;, &quot;section&quot;: &quot;ข้อมูลตั้งต้น&quot; }
+}">
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.appsMeta = {
+      dime: { name: 'Dime!', img: 'uploads/icons/dime.png' },
+      finnomena: { name: 'FINNOMENA', img: 'uploads/icons/finnomena.png' },
+      streaming: { name: 'Streaming', img: 'uploads/icons/streaming.png' },
+      bank: { name: 'ธนาคาร', img: '' },
+      goldshop: { name: 'ออมทอง', img: '' }
+    };
+    this.clsMeta = {
+      stock: { label: 'หุ้น', icon: '📈', color: '#2BA8A2' },
+      fund: { label: 'กองทุน', icon: '🧺', color: '#5DADE2' },
+      gold: { label: 'ทองคำ', icon: '🪙', color: '#FFD23F' },
+      cash: { label: 'เงินสด', icon: '💵', color: '#B0C5C2' }
+    };
+    this.names = {
+      NVDA: 'NVIDIA Corporation', AAPL: 'Apple Inc.', MSFT: 'Microsoft Corporation',
+      GOOG: 'Alphabet Inc. (Class C)', TSLA: 'Tesla, Inc.', AMZN: 'Amazon.com, Inc.',
+      OXY: 'Occidental Petroleum Corp.', INTC: 'Intel Corporation', RACE: 'Ferrari N.V.', ARM: 'Arm Holdings plc',
+      PTT: 'ปตท. (SET)', CPALL: 'ซีพี ออลล์ (SET)',
+      'K-CHANGE-A(A)': 'กองทุนหุ้น Climate Change', 'KFGBRAND-A': 'กองทุนหุ้นแบรนด์ระดับโลก',
+      'GOLD96.5': 'ออมทองคำแท่ง 96.5% (กรัม)'
+    };
+    const mkTx = (no, dt, type, sym, amount, price, ccy, note) => {
+      const shares = price > 0 ? amount / price : 0;
+      let cash = 0;
+      if (type === 'ซื้อ' || type === 'ภาษี' || type === 'ถอน') cash = -Math.abs(amount);
+      else if (type === 'ขาย' || type === 'ปันผล' || type === 'ฝาก') cash = Math.abs(amount);
+      else cash = amount;
+      return { no, dt, type, sym, amount, price, shares, cash, ccy, note: note || '' };
+    };
+    this.state = {
+      tab: props.defaultTab ?? 'dashboard',
+      fx: props.fxRate ?? 36.5,
+      prices: {
+        NVDA: 171.35, AAPL: 214.60, MSFT: 456.80, GOOG: 191.20, TSLA: 197.40, AMZN: 205.90, OXY: 48.55,
+        INTC: 30.85, RACE: 405.20, ARM: 142.60,
+        PTT: 33.75, CPALL: 64.75,
+        'K-CHANGE-A(A)': 19.86, 'KFGBRAND-A': 12.42,
+        'GOLD96.5': 3720
+      },
+      holdings: [
+        { cls: 'stock', app: 'dime', ccy: 'USD', sym: 'NVDA', shares: 2.4501, avg: 118.20, div: 0 },
+        { cls: 'stock', app: 'dime', ccy: 'USD', sym: 'AAPL', shares: 5.1230, avg: 186.40, div: 14.62 },
+        { cls: 'stock', app: 'dime', ccy: 'USD', sym: 'MSFT', shares: 1.8020, avg: 402.10, div: 5.84 },
+        { cls: 'stock', app: 'dime', ccy: 'USD', sym: 'GOOG', shares: 4.2150, avg: 158.75, div: 3.90 },
+        { cls: 'stock', app: 'dime', ccy: 'USD', sym: 'TSLA', shares: 3.4000, avg: 232.50, div: 0 },
+        { cls: 'stock', app: 'dime', ccy: 'USD', sym: 'AMZN', shares: 2.9100, avg: 178.30, div: 0 },
+        { cls: 'stock', app: 'dime', ccy: 'USD', sym: 'OXY', shares: 8.5200, avg: 62.40, div: 11.76 },
+        { cls: 'stock', app: 'streaming', ccy: 'THB', sym: 'PTT', shares: 300, avg: 34.50, div: 510 },
+        { cls: 'stock', app: 'streaming', ccy: 'THB', sym: 'CPALL', shares: 200, avg: 61.50, div: 0 },
+        { cls: 'fund', app: 'finnomena', ccy: 'THB', sym: 'K-CHANGE-A(A)', shares: 1250.4521, avg: 18.20, div: 0 },
+        { cls: 'fund', app: 'finnomena', ccy: 'THB', sym: 'KFGBRAND-A', shares: 2100.1102, avg: 11.85, div: 0 },
+        { cls: 'gold', app: 'goldshop', ccy: 'THB', sym: 'GOLD96.5', shares: 8.5, avg: 3150, div: 0 }
+      ],
+      cash: [
+        { app: 'dime', ccy: 'USD', name: 'เงินสดใน Dime!', amount: 120.45 },
+        { app: 'finnomena', ccy: 'THB', name: 'รอลงทุน FINNOMENA', amount: 15000 },
+        { app: 'streaming', ccy: 'THB', name: 'เงินสดใน Streaming', amount: 8200 },
+        { app: 'bank', ccy: 'THB', name: 'เงินฝากออมทรัพย์', amount: 85000 }
+      ],
+      closed: ['INTC', 'RACE', 'ARM'],
+      txs: [
+        mkTx(250, '2 ก.ค. 69 · 10:15', 'ซื้อ', 'K-CHANGE-A(A)', 3000, 19.86, 'THB', 'DCA กองทุนรายเดือน'),
+        mkTx(249, '1 ก.ค. 69 · 21:04', 'ซื้อ', 'NVDA', 50, 171.35, 'USD', 'DCA ประจำสัปดาห์'),
+        mkTx(248, '1 ก.ค. 69 · 14:02', 'ซื้อ', 'GOLD96.5', 2000, 3718, 'THB', 'ออมทองรายเดือน'),
+        mkTx(247, '30 มิ.ย. 69 · 11:20', 'ปันผล', 'PTT', 510, 0, 'THB', 'ปันผลระหว่างกาล'),
+        mkTx(246, '28 มิ.ย. 69 · 20:45', 'ภาษี', 'OXY', 0.32, 0, 'USD', 'หัก ณ ที่จ่าย 15%'),
+        mkTx(245, '28 มิ.ย. 69 · 20:45', 'ปันผล', 'OXY', 2.14, 0, 'USD', ''),
+        mkTx(244, '25 มิ.ย. 69 · 21:12', 'ซื้อ', 'AAPL', 100, 212.40, 'USD', ''),
+        mkTx(243, '22 มิ.ย. 69 · 09:40', 'ฝาก', 'เงินฝากออมทรัพย์', 10000, 0, 'THB', 'เงินเดือนเข้า'),
+        mkTx(242, '20 มิ.ย. 69 · 20:38', 'ขาย', 'INTC', 64.50, 32.25, 'USD', 'ปิดสถานะ'),
+        mkTx(241, '18 มิ.ย. 69 · 21:55', 'ซื้อ', 'MSFT', 150, 448.20, 'USD', ''),
+        mkTx(240, '15 มิ.ย. 69 · 20:31', 'ปันผล', 'AAPL', 1.28, 0, 'USD', ''),
+        mkTx(239, '10 มิ.ย. 69 · 22:02', 'ซื้อ', 'GOOG', 120, 186.70, 'USD', ''),
+        mkTx(238, '5 มิ.ย. 69 · 21:20', 'ซื้อ', 'PTT', 10350, 34.50, 'THB', 'หุ้นไทยผ่าน Streaming'),
+        mkTx(237, '2 มิ.ย. 69 · 20:30', 'อื่นๆ', '', -0.02, 0, 'USD', 'ค่าธรรมเนียม TAF Fee')
+      ],
+      filter: 'ทั้งหมด',
+      form: { date: '2026-07-02', time: '21:30', cls: 'stock', ccy: 'USD', type: 'ซื้อ', sym: '', amount: '', price: '', note: '' },
+      realized: 4100, divClosed: 455, investedAll: 368000,
+      confettiPieces: null, showToast: false, toastMsg: '', toastKind: 'ok'
+    };
+    this.histValue = [98000, 142000, 186000, 214000, 238000, 268000, 292000, 310000, 336000, 352000, 371000, 384000];
+    this.histInvest = [96000, 138000, 180000, 208000, 232000, 260000, 283000, 299000, 321000, 338000, 354000, 366000];
+    this.monthLabels = ['ก.ค.68', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.', 'ม.ค.69', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.'];
+  }
+
+  f2(n) { return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  f0(n) { return n.toLocaleString('en-US', { maximumFractionDigits: 0 }); }
+  f4(n) { return n.toLocaleString('en-US', { minimumFractionDigits: 4, maximumFractionDigits: 4 }); }
+  toTHB(v, ccy) { return ccy === 'USD' ? v * (this.state.fx || 36.5) : v; }
+  money(v, ccy) { return ccy === 'USD' ? '$' + this.f2(v) : '฿' + this.f0(v); }
+  moneyP(v, ccy) { return (ccy === 'USD' ? '$' : '฿') + this.f2(v); }
+  signedTHB(n) { return (n >= 0 ? '+฿' : '−฿') + this.f0(Math.abs(n)); }
+  signedNative(n, ccy) {
+    const s = ccy === 'USD' ? '$' + this.f2(Math.abs(n)) : '฿' + this.f0(Math.abs(n));
+    return (n >= 0 ? '+' : '−') + s;
+  }
+
+  thDate(iso, time) {
+    const M = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+    const p = (iso || '2026-07-02').split('-');
+    const be = ((+p[0]) + 543) % 100;
+    return (+p[2]) + ' ' + M[(+p[1]) - 1] + ' ' + be + (time ? ' · ' + time : '');
+  }
+
+  celebrate(msg, kind) {
+    if (this._tt) clearTimeout(this._tt);
+    const colors = ['#2BA8A2', '#FFD23F', '#EF6C4A', '#5DADE2', '#FFE47A', '#3CC4BD', '#FF8A6A'];
+    const pieces = (kind === 'ok' && (this.props.confetti ?? true)) ? Array.from({ length: 16 }, (_, i) => ({
+      left: 4 + Math.random() * 92, delay: Math.random() * 0.6, dur: 3.2 + Math.random() * 1.3,
+      color: colors[i % colors.length], w: 8 + Math.random() * 8, h: 10 + Math.random() * 10,
+      round: Math.random() > 0.6
+    })) : null;
+    this.setState({ showToast: true, toastMsg: msg, toastKind: kind, confettiPieces: pieces });
+    this._tt = setTimeout(() => this.setState({ showToast: false, confettiPieces: null }), 3800);
+  }
+
+  setForm(k, v) { this.setState(s => ({ form: { ...s.form, [k]: v } })); }
+
+  save() {
+    const F = this.state.form;
+    const amount = parseFloat(F.amount);
+    const price = parseFloat(F.price);
+    const isCash = F.cls === 'cash';
+    const sym = isCash ? (F.sym || '').trim() : (F.sym || '').trim().toUpperCase();
+    const needSym = isCash || ['ซื้อ', 'ขาย', 'ปันผล', 'ภาษี'].includes(F.type);
+    if (needSym && !sym) return this.celebrate(isCash ? '⚠️ กรุณาระบุชื่อบัญชี' : '⚠️ กรุณาระบุสัญลักษณ์', 'error');
+    if (!amount || (F.type !== 'อื่นๆ' && amount <= 0)) return this.celebrate('⚠️ กรุณาระบุจำนวนเงิน', 'error');
+    if (!isCash && (F.type === 'ซื้อ' || F.type === 'ขาย') && (!price || price <= 0)) return this.celebrate('⚠️ กรุณาระบุราคาต่อหน่วย', 'error');
+
+    this.setState(s => {
+      let holdings = s.holdings.map(h => ({ ...h }));
+      let cashArr = s.cash.map(c => ({ ...c }));
+      let prices = { ...s.prices };
+      let closed = [...s.closed];
+      let realized = s.realized, investedAll = s.investedAll, divClosed = s.divClosed;
+      const shares = price > 0 ? amount / price : 0;
+
+      if (isCash) {
+        let c = cashArr.find(x => x.name === sym);
+        if (!c) { c = { app: 'bank', ccy: F.ccy, name: sym, amount: 0 }; cashArr.push(c); }
+        if (F.type === 'ฝาก') c.amount += amount;
+        else c.amount = Math.max(0, c.amount - amount);
+      } else if (F.type === 'ซื้อ') {
+        investedAll += this.toTHB(amount, F.ccy);
+        if (!prices[sym]) prices[sym] = price;
+        let h = holdings.find(x => x.sym === sym && x.cls === F.cls);
+        if (h) { h.avg = (h.shares * h.avg + amount) / (h.shares + shares); h.shares += shares; }
+        else {
+          const app = F.cls === 'fund' ? 'finnomena' : F.cls === 'gold' ? 'goldshop' : (F.ccy === 'THB' ? 'streaming' : 'dime');
+          holdings.push({ cls: F.cls, app, ccy: F.ccy, sym, shares, avg: price, div: 0 });
+          closed = closed.filter(c => c !== sym);
+        }
+      } else if (F.type === 'ขาย') {
+        const h = holdings.find(x => x.sym === sym && x.cls === F.cls);
+        if (h) {
+          const sold = Math.min(shares, h.shares);
+          realized += this.toTHB(amount - sold * h.avg, h.ccy);
+          h.shares -= sold;
+          if (h.shares < 1e-6) { holdings = holdings.filter(x => x !== h); if (h.cls === 'stock') closed.unshift(sym); }
+        } else { realized += this.toTHB(amount, F.ccy); }
+      } else if (F.type === 'ปันผล') {
+        const h = holdings.find(x => x.sym === sym);
+        if (h) h.div += amount; else divClosed += this.toTHB(amount, F.ccy);
+      } else if (F.type === 'ภาษี') {
+        const h = holdings.find(x => x.sym === sym);
+        if (h) h.div -= amount;
+      }
+
+      const nextNo = (s.txs[0] ? s.txs[0].no : 0) + 1;
+      let cash = 0;
+      if (F.type === 'ซื้อ' || F.type === 'ภาษี' || F.type === 'ถอน') cash = -Math.abs(amount);
+      else if (F.type === 'ขาย' || F.type === 'ปันผล' || F.type === 'ฝาก') cash = Math.abs(amount);
+      else cash = amount;
+      const tx = { no: nextNo, dt: this.thDate(F.date, F.time), type: F.type, sym: needSym ? sym : '', amount, price: price || 0, shares: isCash ? 0 : shares, cash, ccy: F.ccy, note: F.note };
+      return {
+        holdings, cash: cashArr, prices, closed, realized, investedAll, divClosed,
+        txs: [tx, ...s.txs],
+        form: { ...s.form, sym: '', amount: '', price: '', note: '' }
+      };
+    }, () => this.celebrate('🎉 บันทึกรายการเรียบร้อย!', 'ok'));
+  }
+
+  buildPath(series, xs, ys) {
+    return series.map((v, i) => (i === 0 ? 'M' : 'L') + xs(i).toFixed(1) + ',' + ys(v).toFixed(1)).join(' ');
+  }
+
+  renderVals() {
+    const S = this.state;
+    const fx = S.fx || 36.5;
+    const f2 = this.f2.bind(this), f4 = this.f4.bind(this), f0 = this.f0.bind(this);
+
+    // ---- derived holdings ----
+    const rows = S.holdings.map(h => {
+      const price = S.prices[h.sym] || 0;
+      const cost = h.shares * h.avg;
+      const val = h.shares * price;
+      const pl = val - cost;
+      return {
+        ...h, price, cost, val, pl,
+        plPct: cost > 0 ? pl / cost * 100 : 0,
+        valTHB: this.toTHB(val, h.ccy), costTHB: this.toTHB(cost, h.ccy), plTHB: this.toTHB(pl, h.ccy)
+      };
+    });
+    const cashTHB = S.cash.reduce((a, c) => a + this.toTHB(c.amount, c.ccy), 0);
+    const investTHB = rows.reduce((a, r) => a + r.valTHB, 0);
+    const costTHB = rows.reduce((a, r) => a + r.costTHB, 0);
+    const totalTHB = investTHB + cashTHB;
+    const plTHB = investTHB - costTHB;
+    const plPct = costTHB > 0 ? plTHB / costTHB * 100 : 0;
+    const divTotal = rows.reduce((a, r) => a + this.toTHB(r.div, r.ccy), 0) + S.divClosed;
+
+    // ---- tabs ----
+    const tabDefs = [
+      { id: 'dashboard', icon: '📊', label: 'แดชบอร์ด' },
+      { id: 'holdings', icon: '🏆', label: 'พอร์ตของฉัน' },
+      { id: 'add', icon: '➕', label: 'เพิ่มรายการ' },
+      { id: 'log', icon: '📜', label: 'ประวัติ' },
+      { id: 'prices', icon: '💱', label: 'ราคา & FX' }
+    ];
+    const tabs = tabDefs.map(t => {
+      const active = S.tab === t.id;
+      return {
+        ...t,
+        go: () => this.setState({ tab: t.id }),
+        style: 'display:flex;align-items:center;gap:8px;padding:12px 20px;border-radius:999px;border:none;cursor:pointer;font:600 15px Mitr,sans-serif;transition:all .25s cubic-bezier(.34,1.56,.64,1);' +
+          (active
+            ? 'background:linear-gradient(180deg,#FFE47A,#FFD23F);color:#6B4D00;box-shadow:0 4px 20px rgba(255,210,63,.45);transform:translateY(-2px)'
+            : 'background:#fff;color:#1E8C86;box-shadow:0 2px 8px rgba(0,0,0,.08);transform:translateY(0)')
+      };
+    });
+
+    // ---- class sections (holdings tab) ----
+    const buildRow = (r, i, cls) => {
+      const isTop = i === 0 && r.pl > 0;
+      const isLoss = r.pl < 0;
+      const rank = i + 1;
+      const clsColor = this.clsMeta[cls].color;
+      let accent = clsColor, rankBg = '#E8F6F5', rankColor = '#1E8C86', extra = 'box-shadow:0 4px 20px rgba(43,168,162,.10);';
+      if (isTop) { accent = '#FFD23F'; rankBg = 'linear-gradient(180deg,#FFE47A,#FFD23F)'; rankColor = '#6B4D00'; extra = 'background:linear-gradient(120deg,#FFFDF4,#FFF3C4);animation:glowPulse 2.4s infinite;'; }
+      else if (rank === 2) { rankBg = 'linear-gradient(180deg,#E8ECEF,#C0C8CC)'; rankColor = '#5A6A70'; }
+      else if (rank === 3) { rankBg = 'linear-gradient(180deg,#FFB39C,#FF8A6A)'; rankColor = '#7A2E17'; }
+      if (isLoss) { accent = '#EF6C4A'; extra = 'animation:coralPulse 2.5s infinite;'; }
+      const appM = this.appsMeta[r.app] || {};
+      const unitName = cls === 'gold' ? 'กรัม' : cls === 'fund' ? 'หน่วย' : 'หุ้น';
+      const avatarIsText = cls === 'stock';
+      return {
+        sym: r.sym, name: this.names[r.sym] || r.sym,
+        unitsLine: (r.shares % 1 === 0 ? f0(r.shares) : f4(r.shares)) + ' ' + unitName + ' · ต้นทุนเฉลี่ย ' + this.moneyP(r.avg, r.ccy),
+        priceLabel: cls === 'fund' ? 'NAV ปัจจุบัน' : 'ราคาปัจจุบัน',
+        priceNF: this.moneyP(r.price, r.ccy),
+        divLine: r.div > 0 ? 'ปันผลสุทธิ ' + this.money(r.div, r.ccy) : '',
+        valNF: this.money(r.val, r.ccy),
+        subVal: r.ccy === 'USD' ? '≈ ฿' + f0(r.valTHB) : '',
+        plF: this.signedNative(r.pl, r.ccy), plPctF: (r.plPct >= 0 ? '+' : '−') + f2(Math.abs(r.plPct)) + '%',
+        plColor: r.pl >= 0 ? '#27AE60' : '#E74C3C',
+        plBg: r.pl >= 0 ? 'rgba(39,174,96,.12)' : 'rgba(231,76,60,.12)',
+        allocF: f2(totalTHB > 0 ? r.valTHB / totalTHB * 100 : 0) + '%',
+        allocW: (totalTHB > 0 ? r.valTHB / totalTHB * 100 : 0).toFixed(1) + '%',
+        allocColor: clsColor,
+        isTop, isLoss,
+        hasApp: !!appM.img, appImg: appM.img || '', appName: appM.name || '',
+        avatarLabel: avatarIsText ? r.sym : this.clsMeta[cls].icon,
+        avatarStyle: 'width:48px;height:48px;flex:none;border-radius:12px;display:grid;place-items:center;color:#fff;' +
+          (avatarIsText ? 'font:700 13px Mitr,sans-serif;background:' + (isLoss ? '#D45233' : '#1E8C86') : 'font-size:24px;background:' + (cls === 'gold' ? 'linear-gradient(180deg,#FFE47A,#E6B800)' : '#1E8C86')),
+        rankLabel: rank <= 3 ? ['🥇', '🥈', '🥉'][rank - 1] : String(rank),
+        rankStyle: 'width:36px;height:36px;flex:none;border-radius:50%;display:grid;place-items:center;font:700 15px Mitr,sans-serif;background:' + rankBg + ';color:' + rankColor,
+        rowStyle: 'background:#fff;border-radius:14px;border-left:7px solid ' + accent + ';padding:14px 18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;' + extra
+      };
+    };
+    const classSections = ['stock', 'fund', 'gold'].map(cls => {
+      const list = rows.filter(r => r.cls === cls).sort((a, b) => b.plPct - a.plPct);
+      const val = list.reduce((a, r) => a + r.valTHB, 0);
+      const cost = list.reduce((a, r) => a + r.costTHB, 0);
+      const p = val - cost;
+      return {
+        icon: this.clsMeta[cls].icon, label: this.clsMeta[cls].label, color: this.clsMeta[cls].color,
+        count: list.length + ' รายการ',
+        valF: f0(val), pctF: f2(totalTHB > 0 ? val / totalTHB * 100 : 0) + '%',
+        plF: this.signedTHB(p), plPctF: (p >= 0 ? '+' : '−') + f2(cost > 0 ? Math.abs(p / cost * 100) : 0) + '%',
+        plColor: p >= 0 ? '#27AE60' : '#E74C3C',
+        rows: list.map((r, i) => buildRow(r, i, cls))
+      };
+    });
+    const cashRows = S.cash.map(c => {
+      const appM = this.appsMeta[c.app] || {};
+      return {
+        name: c.name, ccy: c.ccy, appName: appM.name || '',
+        hasApp: !!appM.img, noApp: !appM.img, appImg: appM.img || '',
+        amountNF: this.money(c.amount, c.ccy),
+        subVal: c.ccy === 'USD' ? '≈ ฿' + f0(this.toTHB(c.amount, c.ccy)) : 'พอร์ต ' + f2(totalTHB > 0 ? this.toTHB(c.amount, c.ccy) / totalTHB * 100 : 0) + '%'
+      };
+    });
+
+    // ---- charts ----
+    const valSeries = [...this.histValue, totalTHB];
+    const invSeries = [...this.histInvest, S.investedAll];
+    const maxV = Math.max(...valSeries, ...invSeries) * 1.12;
+    const X0 = 48, X1 = 648, Y0 = 218, Y1 = 16;
+    const xs = i => X0 + (X1 - X0) * i / (valSeries.length - 1);
+    const ys = v => Y0 - (Y0 - Y1) * v / maxV;
+    const valuePath = this.buildPath(valSeries, xs, ys);
+    const investPath = this.buildPath(invSeries, xs, ys);
+    const areaPath = valuePath + ' L' + X1 + ',' + Y0 + ' L' + X0 + ',' + Y0 + ' Z';
+    const yTicks = [0, .25, .5, .75, 1].map(fr => {
+      const v = maxV * fr, y = ys(v);
+      return { y: y.toFixed(1), ty: (y + 4).toFixed(1), label: '฿' + (v / 1000).toFixed(0) + 'k' };
+    });
+    const xTicks = [0, 3, 6, 9, 12].map(i => ({ x: xs(i).toFixed(1), label: this.monthLabels[i] }));
+
+    // ---- donut by asset class ----
+    const clsTotals = ['stock', 'fund', 'gold', 'cash'].map(cls => ({
+      cls,
+      val: cls === 'cash' ? cashTHB : rows.filter(r => r.cls === cls).reduce((a, r) => a + r.valTHB, 0)
+    }));
+    let acc = 0;
+    const donutLegend = clsTotals.map(t => {
+      const p = totalTHB > 0 ? t.val / totalTHB * 100 : 0;
+      const seg = { icon: this.clsMeta[t.cls].icon, label: this.clsMeta[t.cls].label, color: this.clsMeta[t.cls].color, valF: f0(t.val), pctF: p.toFixed(1) + '%', from: acc, to: acc + p };
+      acc += p;
+      return seg;
+    });
+    const donutGradient = 'conic-gradient(' + donutLegend.map(s => s.color + ' ' + s.from.toFixed(2) + '% ' + s.to.toFixed(2) + '%').join(',') + ')';
+
+    const maxAbsPl = Math.max(...rows.map(r => Math.abs(r.plTHB)), 1);
+    const plBars = [...rows].sort((a, b) => b.plTHB - a.plTHB).map(r => ({
+      sym: r.sym,
+      w: Math.max(4, Math.abs(r.plTHB) / maxAbsPl * 100).toFixed(1) + '%',
+      color: r.plTHB >= 0 ? '#2BA8A2' : '#EF6C4A',
+      plF: this.signedTHB(r.plTHB)
+    }));
+
+    // ---- tx log ----
+    const badge = t => {
+      const map = {
+        'ซื้อ': ['#E8F6F5', '#1E8C86'], 'ขาย': ['#FFF3C4', '#8A6D00'],
+        'ปันผล': ['#E3F1FB', '#2E6E9E'], 'ภาษี': ['#FDEAE4', '#D45233'],
+        'ฝาก': ['#E3F1FB', '#2E6E9E'], 'ถอน': ['#FDEAE4', '#D45233'], 'อื่นๆ': ['#EEF1F1', '#5A6A70']
+      };
+      const c = map[t] || map['อื่นๆ'];
+      return 'display:inline-block;background:' + c[0] + ';color:' + c[1] + ';border-radius:999px;padding:3px 12px;font:600 12px Mitr,sans-serif';
+    };
+    const filtered = S.filter === 'ทั้งหมด' ? S.txs
+      : S.filter === 'ฝาก/ถอน' ? S.txs.filter(t => t.type === 'ฝาก' || t.type === 'ถอน')
+      : S.txs.filter(t => t.type === S.filter);
+    const txRows = filtered.map(t => ({
+      no: t.no, dt: t.dt, type: t.type, sym: t.sym || '—',
+      amountF: this.money(Math.abs(t.amount), t.ccy),
+      priceF: t.price > 0 ? this.moneyP(t.price, t.ccy) : '—',
+      sharesF: t.shares > 0 ? f4(t.shares) : '—',
+      cashF: this.signedNative(t.cash, t.ccy), cashColor: t.cash >= 0 ? '#27AE60' : '#E74C3C',
+      note: t.note || '', badgeStyle: badge(t.type)
+    }));
+    const filterChips = ['ทั้งหมด', 'ซื้อ', 'ขาย', 'ปันผล', 'ภาษี', 'ฝาก/ถอน', 'อื่นๆ'].map(fk => {
+      const active = S.filter === fk;
+      return {
+        label: fk, go: () => this.setState({ filter: fk }),
+        style: 'padding:8px 18px;border-radius:999px;border:none;cursor:pointer;font:600 13.5px Mitr,sans-serif;transition:all .2s;' +
+          (active ? 'background:#2BA8A2;color:#fff;box-shadow:0 4px 16px rgba(43,168,162,.35)' : 'background:#fff;color:#5A7D7A;box-shadow:0 2px 8px rgba(0,0,0,.06)')
+      };
+    });
+
+    // ---- form ----
+    const F = S.form;
+    const isCashCls = F.cls === 'cash';
+    const amt = parseFloat(F.amount) || 0;
+    const prc = parseFloat(F.price) || 0;
+    const pShares = !isCashCls && prc > 0 ? amt / prc : 0;
+    let pCash = 0;
+    if (F.type === 'ซื้อ' || F.type === 'ภาษี' || F.type === 'ถอน') pCash = -Math.abs(amt);
+    else if (F.type === 'ขาย' || F.type === 'ปันผล' || F.type === 'ฝาก') pCash = Math.abs(amt);
+    else pCash = amt;
+    const clsChips = ['stock', 'fund', 'gold', 'cash'].map(cls => {
+      const active = F.cls === cls;
+      const m = this.clsMeta[cls];
+      return {
+        icon: m.icon, label: m.label,
+        go: () => this.setState(s => ({
+          form: {
+            ...s.form, cls,
+            ccy: cls === 'stock' ? s.form.ccy : 'THB',
+            type: cls === 'cash' ? 'ฝาก' : (s.form.type === 'ฝาก' || s.form.type === 'ถอน' ? 'ซื้อ' : s.form.type)
+          }
+        })),
+        style: 'display:flex;align-items:center;gap:7px;padding:9px 18px;border-radius:999px;cursor:pointer;font:600 14px Mitr,sans-serif;transition:all .2s;' +
+          (active ? 'border:2.5px solid #17403D;background:' + m.color + ';color:#17403D;box-shadow:0 3px 0 rgba(23,64,61,.3)' : 'border:2px solid rgba(30,140,134,.2);background:#fff;color:#5A7D7A')
+      };
+    });
+
+    // ---- prices tab ----
+    const mkPriceRow = r => ({
+      sym: r.sym, name: this.names[r.sym] || r.sym,
+      avatarLabel: r.cls === 'stock' ? r.sym : this.clsMeta[r.cls].icon,
+      cur: r.ccy === 'USD' ? '$' : '฿',
+      price: S.prices[r.sym] || 0,
+      onChange: e => {
+        const v = parseFloat(e.target.value) || 0;
+        this.setState(s => ({ prices: { ...s.prices, [r.sym]: v } }));
+      }
+    });
+    const priceGroups = [
+      { cls: 'stock', filter: r => r.cls === 'stock' && r.ccy === 'USD', title: 'หุ้นสหรัฐฯ', subtitle: '— ซื้อผ่าน Dime! (USD)', app: 'dime', accent: '#2BA8A2', source: 'Yahoo Finance' },
+      { cls: 'stock', filter: r => r.cls === 'stock' && r.ccy === 'THB', title: 'หุ้นไทย', subtitle: '— ซื้อผ่าน Streaming (บาท)', app: 'streaming', accent: '#3CC4BD', source: 'SET' },
+      { cls: 'fund', filter: r => r.cls === 'fund', title: 'กองทุนรวม (NAV)', subtitle: '— ซื้อผ่าน FINNOMENA (บาท)', app: 'finnomena', accent: '#5DADE2', source: 'NAV ล่าสุด' },
+      { cls: 'gold', filter: r => r.cls === 'gold', title: 'ทองคำ', subtitle: '— ราคา ฿/กรัม', app: 'goldshop', accent: '#FFD23F', source: 'สมาคมค้าทองคำ' }
+    ].map(g => {
+      const appM = this.appsMeta[g.app] || {};
+      return {
+        title: g.title, subtitle: g.subtitle, accent: g.accent, source: g.source,
+        hasApp: !!appM.img, appImg: appM.img || '', appName: appM.name || '',
+        rows: S.holdings.filter(g.filter).map(mkPriceRow)
+      };
+    }).filter(g => g.rows.length > 0);
+    const cashEditRows = S.cash.map((c, i) => {
+      const appM = this.appsMeta[c.app] || {};
+      return {
+        name: c.name, ccy: c.ccy, appName: appM.name || '',
+        hasApp: !!appM.img, noApp: !appM.img, appImg: appM.img || '',
+        cur: c.ccy === 'USD' ? '$' : '฿',
+        amount: c.amount,
+        onChange: e => {
+          const v = parseFloat(e.target.value) || 0;
+          this.setState(s => ({ cash: s.cash.map((x, j) => j === i ? { ...x, amount: v } : x) }));
+        }
+      };
+    });
+    const closedRows = S.closed.map(sym => ({ sym, name: this.names[sym] || sym, priceF: f2(S.prices[sym] || 0) }));
+
+    // ---- confetti ----
+    let confettiEl = null;
+    if (S.confettiPieces) {
+      confettiEl = React.createElement('div', { style: { position: 'fixed', inset: 0, pointerEvents: 'none', zIndex: 999, overflow: 'hidden' } },
+        S.confettiPieces.map((p, i) => React.createElement('div', {
+          key: i,
+          style: {
+            position: 'absolute', left: p.left + '%', top: '-30px', width: p.w, height: p.h,
+            background: p.color, borderRadius: p.round ? '50%' : '3px',
+            animation: 'cfall ' + p.dur + 's linear ' + p.delay + 's forwards'
+          }
+        }))
+      );
+    }
+
+    return {
+      tabs, fxF: f2(fx), fx: fx, todayF: '2 ก.ค. 69',
+      isDash: S.tab === 'dashboard', isHold: S.tab === 'holdings', isAdd: S.tab === 'add',
+      isLog: S.tab === 'log', isPrice: S.tab === 'prices',
+      // KPIs
+      totalTHBF: f0(totalTHB), totalUSDF: f2(totalTHB / fx),
+      totalCostF: f0(costTHB),
+      plF: this.signedTHB(plTHB), plPctF: (plPct >= 0 ? '+' : '−') + f2(Math.abs(plPct)) + '%',
+      plColor: plTHB >= 0 ? '#27AE60' : '#E74C3C',
+      investedAllF: f0(S.investedAll), investedAllUSDF: f2(S.investedAll / fx),
+      realizedTotalF: f0(S.realized + divTotal), divTotalF: f0(divTotal), realizedF: f0(S.realized),
+      // charts
+      valuePath, investPath, areaPath, yTicks, xTicks,
+      lastX: xs(valSeries.length - 1).toFixed(1), lastY: ys(totalTHB).toFixed(1),
+      donutGradient, donutLegend, totalShortF: '฿' + (totalTHB / 1000).toFixed(0) + 'k',
+      plBars,
+      // holdings
+      classSections, cashRows,
+      cashCount: S.cash.length + ' แหล่ง', cashTotalF: f0(cashTHB),
+      cashPctF: f2(totalTHB > 0 ? cashTHB / totalTHB * 100 : 0) + '%',
+      // log
+      txRows, filterChips, txCountF: filtered.length,
+      // form
+      clsChips, isCashCls, notCashCls: !isCashCls,
+      symLabel: isCashCls ? 'ชื่อบัญชี/แหล่งเงิน' : F.cls === 'fund' ? 'ชื่อกองทุน' : F.cls === 'gold' ? 'สัญลักษณ์ทองคำ' : 'สัญลักษณ์หุ้น',
+      symPlaceholder: isCashCls ? 'เช่น เงินฝากออมทรัพย์' : F.cls === 'fund' ? 'เช่น K-CHANGE-A(A)' : F.cls === 'gold' ? 'เช่น GOLD96.5' : 'เช่น NVDA',
+      amtLabel: 'จำนวนเงิน (' + (F.ccy === 'USD' ? 'USD' : 'บาท') + ')',
+      priceLabel: F.cls === 'fund' ? 'NAV ต่อหน่วย' : F.cls === 'gold' ? 'ราคาต่อกรัม' : 'ราคาต่อหน่วย',
+      formDate: F.date, formTime: F.time, formType: F.type, formSym: F.sym, formCcy: F.ccy,
+      formAmount: F.amount, formPrice: F.price, formNote: F.note,
+      setDate: e => this.setForm('date', e.target.value),
+      setTime: e => this.setForm('time', e.target.value),
+      setType: e => this.setForm('type', e.target.value),
+      setCcy: e => this.setForm('ccy', e.target.value),
+      setSym: e => this.setForm('sym', e.target.value),
+      setAmount: e => this.setForm('amount', e.target.value),
+      setPrice: e => this.setForm('price', e.target.value),
+      setNote: e => this.setForm('note', e.target.value),
+      amtMinus: () => this.setForm('amount', String(Math.max(0, (parseFloat(F.amount) || 0) - (F.ccy === 'USD' ? 10 : 100)))),
+      amtPlus: () => this.setForm('amount', String((parseFloat(F.amount) || 0) + (F.ccy === 'USD' ? 10 : 100))),
+      clearForm: () => this.setState(s => ({ form: { ...s.form, sym: '', amount: '', price: '', note: '' } })),
+      save: () => this.save(),
+      symOptions: (isCashCls ? S.cash.map(c => c.name) : S.holdings.filter(h => h.cls === F.cls).map(h => h.sym)).map(sym => ({ sym })),
+      previewShares: pShares > 0 ? f4(pShares) : '—',
+      previewCash: this.signedNative(pCash, F.ccy), previewCashColor: pCash >= 0 ? '#27AE60' : '#E74C3C',
+      previewTHB: f0(this.toTHB(Math.abs(amt), F.ccy)),
+      // prices
+      priceGroups, cashEditRows, closedRows,
+      setFx: e => this.setState({ fx: parseFloat(e.target.value) || 0 }),
+      // toast / confetti
+      confettiEl, showToast: S.showToast, toastMsg: S.toastMsg,
+      toastBg: S.toastKind === 'error' ? '#EF6C4A' : '#FFF8E7',
+      toastColor: S.toastKind === 'error' ? '#fff' : '#1E8C86'
+    };
+  }
+}
+</script>
+</body>
+</html>

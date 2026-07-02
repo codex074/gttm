@@ -1,0 +1,176 @@
+import type { ChangeEvent } from 'react';
+import { clsMeta } from '../data/seed';
+import type { AssetClass, PortfolioState } from '../types';
+import { f0, f4, signedNative, toTHB } from '../utils/format';
+
+interface AddTransactionScreenProps {
+  state: PortfolioState;
+  setFormField: <K extends keyof PortfolioState['form']>(key: K, value: PortfolioState['form'][K]) => void;
+  setFormCls: (cls: AssetClass) => void;
+  amtMinus: () => void;
+  amtPlus: () => void;
+  clearForm: () => void;
+  save: () => void;
+}
+
+const CLS_ORDER: AssetClass[] = ['stock', 'fund', 'gold', 'cash'];
+
+const inputStyle = {
+  width: '100%', background: '#FFF8E7', border: '2px solid rgba(30,140,134,.18)', borderRadius: 12,
+  padding: '12px 14px', fontSize: 15, color: '#1E3D3B', outline: 'none',
+} as const;
+
+export function AddTransactionScreen({ state, setFormField, setFormCls, amtMinus, amtPlus, clearForm, save }: AddTransactionScreenProps) {
+  const F = state.form;
+  const isCashCls = F.cls === 'cash';
+
+  const symLabel = isCashCls ? 'ชื่อบัญชี/แหล่งเงิน' : F.cls === 'fund' ? 'ชื่อกองทุน' : F.cls === 'gold' ? 'สัญลักษณ์ทองคำ' : 'สัญลักษณ์หุ้น';
+  const symPlaceholder = isCashCls ? 'เช่น เงินฝากออมทรัพย์' : F.cls === 'fund' ? 'เช่น K-CHANGE-A(A)' : F.cls === 'gold' ? 'เช่น GOLD96.5' : 'เช่น NVDA';
+  const amtLabel = 'จำนวนเงิน (' + (F.ccy === 'USD' ? 'USD' : 'บาท') + ')';
+  const priceLabel = F.cls === 'fund' ? 'NAV ต่อหน่วย' : F.cls === 'gold' ? 'ราคาต่อกรัม' : 'ราคาต่อหน่วย';
+
+  const symOptions = isCashCls ? state.cash.map((c) => c.name) : state.holdings.filter((h) => h.cls === F.cls).map((h) => h.sym);
+
+  const amt = parseFloat(F.amount) || 0;
+  const prc = parseFloat(F.price) || 0;
+  const pShares = !isCashCls && prc > 0 ? amt / prc : 0;
+  let pCash = 0;
+  if (F.type === 'ซื้อ' || F.type === 'ภาษี' || F.type === 'ถอน') pCash = -Math.abs(amt);
+  else if (F.type === 'ขาย' || F.type === 'ปันผล' || F.type === 'ฝาก') pCash = Math.abs(amt);
+  else pCash = amt;
+  const previewShares = pShares > 0 ? f4(pShares) : '—';
+  const previewCash = signedNative(pCash, F.ccy);
+  const previewCashColor = pCash >= 0 ? '#27AE60' : '#E74C3C';
+  const previewTHB = f0(toTHB(Math.abs(amt), F.ccy, state.fx));
+
+  const onText = <K extends keyof PortfolioState['form']>(key: K) => (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setFormField(key, e.target.value as PortfolioState['form'][K]);
+
+  return (
+    <section>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '26px 0 16px', paddingBottom: 10, borderBottom: '3px dashed rgba(43,168,162,.3)' }}>
+        <div style={{ width: 36, height: 36, background: '#E8F6F5', borderRadius: 10, display: 'grid', placeItems: 'center', fontSize: 19 }}>➕</div>
+        <h2 style={{ margin: 0, font: '600 22px Mitr,sans-serif', color: '#1E8C86' }}>เพิ่มรายการใหม่</h2>
+      </div>
+      <div style={{ background: '#fff', borderRadius: 20, boxShadow: '0 4px 20px rgba(43,168,162,.10)', padding: 24, maxWidth: 720 }}>
+        <div style={{
+          display: 'flex', alignItems: 'center', gap: 10, fontSize: 13.5, color: '#5A7D7A', background: '#E8F6F5',
+          borderRadius: 12, padding: '10px 14px', marginBottom: 20,
+        }}>
+          <img src="/icons/dime.png" alt="Dime!" style={{ width: 28, height: 28, flex: 'none', borderRadius: '50%', border: '2px solid #17403D', display: 'block' }} />
+          <span>💡 เลือก<b>ประเภทสินทรัพย์</b>และ<b>สกุลเงิน</b>ก่อน — ระบบคำนวณ<b>จำนวนหน่วย</b>และ<b>กระแสเงินสด</b>ให้อัตโนมัติ</span>
+        </div>
+
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 18 }}>
+          {CLS_ORDER.map((cls) => {
+            const active = F.cls === cls;
+            const m = clsMeta[cls];
+            return (
+              <button
+                key={cls}
+                className="press94"
+                onClick={() => setFormCls(cls)}
+                style={{
+                  display: 'flex', alignItems: 'center', gap: 7, padding: '9px 18px', borderRadius: 999,
+                  cursor: 'pointer', font: '600 14px Mitr,sans-serif', transition: 'all .2s',
+                  ...(active
+                    ? { border: '2.5px solid #17403D', background: m.color, color: '#17403D', boxShadow: '0 3px 0 rgba(23,64,61,.3)' }
+                    : { border: '2px solid rgba(30,140,134,.2)', background: '#fff', color: '#5A7D7A' }),
+                }}
+              >
+                <span>{m.icon}</span><span>{m.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(240px,1fr))', gap: 16 }}>
+          <div>
+            <div style={{ fontSize: 13, fontWeight: 600, color: '#1E8C86', marginBottom: 6 }}>วันที่</div>
+            <input type="date" className="input-focus" value={F.date} onChange={onText('date')} style={inputStyle} />
+          </div>
+          <div>
+            <div style={{ fontSize: 13, fontWeight: 600, color: '#1E8C86', marginBottom: 6 }}>เวลา (ไม่บังคับ)</div>
+            <input type="time" className="input-focus" value={F.time} onChange={onText('time')} style={inputStyle} />
+          </div>
+          <div>
+            <div style={{ fontSize: 13, fontWeight: 600, color: '#1E8C86', marginBottom: 6 }}>ประเภทรายการ</div>
+            {isCashCls ? (
+              <select className="input-focus" value={F.type} onChange={onText('type')} style={inputStyle}>
+                <option value="ฝาก">ฝากเข้า</option>
+                <option value="ถอน">ถอนออก</option>
+              </select>
+            ) : (
+              <select className="input-focus" value={F.type} onChange={onText('type')} style={inputStyle}>
+                <option value="ซื้อ">ซื้อ</option>
+                <option value="ขาย">ขาย</option>
+                <option value="ปันผล">ปันผล</option>
+                <option value="ภาษี">ภาษี</option>
+                <option value="อื่นๆ">อื่นๆ (ค่าธรรมเนียม)</option>
+              </select>
+            )}
+          </div>
+          <div>
+            <div style={{ fontSize: 13, fontWeight: 600, color: '#1E8C86', marginBottom: 6 }}>สกุลเงิน</div>
+            <select className="input-focus" value={F.ccy} onChange={onText('ccy')} style={inputStyle}>
+              <option value="USD">USD ($)</option>
+              <option value="THB">บาท (฿)</option>
+            </select>
+          </div>
+          <div>
+            <div style={{ fontSize: 13, fontWeight: 600, color: '#1E8C86', marginBottom: 6 }}>{symLabel}</div>
+            <input list="symlist" className="input-focus" value={F.sym} onChange={onText('sym')} placeholder={symPlaceholder} style={inputStyle} />
+            <datalist id="symlist">
+              {symOptions.map((s) => <option key={s} value={s} />)}
+            </datalist>
+          </div>
+          <div>
+            <div style={{ fontSize: 13, fontWeight: 600, color: '#1E8C86', marginBottom: 6 }}>{amtLabel}</div>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'stretch' }}>
+              <button className="press92" onClick={amtMinus} style={{
+                width: 46, flex: 'none', border: '2px solid rgba(212,82,51,.35)', background: '#FFECE5', color: '#D45233',
+                borderRadius: 12, font: '700 20px Mitr,sans-serif', cursor: 'pointer',
+              }}>−</button>
+              <input type="number" step="0.01" className="input-focus" value={F.amount} onChange={onText('amount')} placeholder="0.00" style={{ ...inputStyle, flex: 1, minWidth: 0 }} />
+              <button className="press92" onClick={amtPlus} style={{
+                width: 46, flex: 'none', border: '2px solid rgba(43,168,162,.35)', background: '#E8F6F5', color: '#1E8C86',
+                borderRadius: 12, font: '700 20px Mitr,sans-serif', cursor: 'pointer',
+              }}>+</button>
+            </div>
+          </div>
+          {!isCashCls && (
+            <div>
+              <div style={{ fontSize: 13, fontWeight: 600, color: '#1E8C86', marginBottom: 6 }}>{priceLabel}</div>
+              <input type="number" step="0.001" className="input-focus" value={F.price} onChange={onText('price')} placeholder="0.000" style={inputStyle} />
+            </div>
+          )}
+          <div style={{ gridColumn: '1/-1' }}>
+            <div style={{ fontSize: 13, fontWeight: 600, color: '#1E8C86', marginBottom: 6 }}>หมายเหตุ (ไม่บังคับ)</div>
+            <input className="input-focus" value={F.note} onChange={onText('note')} placeholder="เช่น DCA ประจำสัปดาห์" style={inputStyle} />
+          </div>
+        </div>
+
+        <div style={{
+          marginTop: 18, background: '#E8F6F5', border: '2px dashed rgba(43,168,162,.35)', borderRadius: 14,
+          padding: '12px 16px', display: 'flex', gap: 20, flexWrap: 'wrap', fontSize: 14,
+        }}>
+          <span>🔢 จำนวนหน่วย ≈ <b style={{ fontFamily: 'Mitr' }}>{previewShares}</b></span>
+          <span>💸 กระแสเงินสด <b style={{ fontFamily: 'Mitr', color: previewCashColor }}>{previewCash}</b></span>
+          <span>🇹🇭 ≈ <b style={{ fontFamily: 'Mitr' }}>฿{previewTHB}</b></span>
+        </div>
+
+        <div style={{ display: 'flex', gap: 12, marginTop: 20, flexWrap: 'wrap' }}>
+          <button className="press95 btn-save" onClick={() => save()} style={{
+            flex: 1, minWidth: 220, height: 54, border: 'none', borderRadius: 999,
+            background: 'linear-gradient(180deg,#FFE47A,#FFD23F)', color: '#6B4D00', font: '600 18px Mitr,sans-serif',
+            cursor: 'pointer', boxShadow: '0 4px 20px rgba(255,210,63,.4)', letterSpacing: 1,
+            transition: 'transform .2s cubic-bezier(.34,1.56,.64,1)',
+          }}>🪙 บันทึกรายการ</button>
+          <button className="press95" onClick={clearForm} style={{
+            height: 54, padding: '0 26px', border: '2px solid rgba(30,140,134,.25)', borderRadius: 999,
+            background: '#fff', color: '#1E8C86', font: '600 15px Mitr,sans-serif', cursor: 'pointer',
+          }}>ล้างฟอร์ม</button>
+        </div>
+      </div>
+    </section>
+  );
+}
