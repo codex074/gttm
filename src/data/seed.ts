@@ -26,19 +26,38 @@ export const names: Record<string, string> = {
 };
 
 function makeTx(
-  no: number, dt: string, type: TxType, sym: string, amount: number, price: number, ccy: Currency, note: string
+  no: number, dt: string, dtISO: string, type: TxType, sym: string, amount: number, price: number, ccy: Currency, note: string
 ): Transaction {
   const shares = price > 0 ? amount / price : 0;
   let cash = 0;
   if (type === 'ซื้อ' || type === 'ภาษี' || type === 'ถอน') cash = -Math.abs(amount);
   else if (type === 'ขาย' || type === 'ปันผล' || type === 'ฝาก') cash = Math.abs(amount);
   else cash = amount;
-  return { no, dt, type, sym, amount, price, shares, cash, ccy, note: note || '' };
+  return { no, dt, dtISO, type, sym, amount, price, shares, cash, ccy, note: note || '' };
 }
 
 export const histValue = [98000, 142000, 186000, 214000, 238000, 268000, 292000, 310000, 336000, 352000, 371000, 384000];
 export const histInvest = [96000, 138000, 180000, 208000, 232000, 260000, 283000, 299000, 321000, 338000, 354000, 366000];
 export const monthLabels = ['ก.ค.68', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.', 'ม.ค.69', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.'];
+
+export function emptyState(fxRate = 36.5): PortfolioState {
+  return {
+    tab: 'dashboard',
+    fx: fxRate,
+    prices: {},
+    holdings: [],
+    cash: [],
+    closed: [],
+    txs: [],
+    filter: 'ทั้งหมด',
+    yearFilter: 'ทั้งหมด',
+    quarterFilter: 'ทั้งปี',
+    form: { date: todayISO(), time: nowHHMM(), cls: 'stock', ccy: 'USD', type: 'ซื้อ', sym: '', amount: '', price: '', note: '' },
+    realized: 0,
+    divClosed: 0,
+    investedAll: 0,
+  };
+}
 
 export function seedState(fxRate = 36.5): PortfolioState {
   return {
@@ -73,22 +92,24 @@ export function seedState(fxRate = 36.5): PortfolioState {
     ],
     closed: ['INTC', 'RACE', 'ARM'],
     txs: [
-      makeTx(250, '2 ก.ค. 69 · 10:15', 'ซื้อ', 'K-CHANGE-A(A)', 3000, 19.86, 'THB', 'DCA กองทุนรายเดือน'),
-      makeTx(249, '1 ก.ค. 69 · 21:04', 'ซื้อ', 'NVDA', 50, 171.35, 'USD', 'DCA ประจำสัปดาห์'),
-      makeTx(248, '1 ก.ค. 69 · 14:02', 'ซื้อ', 'GOLD96.5', 2000, 3718, 'THB', 'ออมทองรายเดือน'),
-      makeTx(247, '30 มิ.ย. 69 · 11:20', 'ปันผล', 'PTT', 510, 0, 'THB', 'ปันผลระหว่างกาล'),
-      makeTx(246, '28 มิ.ย. 69 · 20:45', 'ภาษี', 'OXY', 0.32, 0, 'USD', 'หัก ณ ที่จ่าย 15%'),
-      makeTx(245, '28 มิ.ย. 69 · 20:45', 'ปันผล', 'OXY', 2.14, 0, 'USD', ''),
-      makeTx(244, '25 มิ.ย. 69 · 21:12', 'ซื้อ', 'AAPL', 100, 212.40, 'USD', ''),
-      makeTx(243, '22 มิ.ย. 69 · 09:40', 'ฝาก', 'เงินฝากออมทรัพย์', 10000, 0, 'THB', 'เงินเดือนเข้า'),
-      makeTx(242, '20 มิ.ย. 69 · 20:38', 'ขาย', 'INTC', 64.50, 32.25, 'USD', 'ปิดสถานะ'),
-      makeTx(241, '18 มิ.ย. 69 · 21:55', 'ซื้อ', 'MSFT', 150, 448.20, 'USD', ''),
-      makeTx(240, '15 มิ.ย. 69 · 20:31', 'ปันผล', 'AAPL', 1.28, 0, 'USD', ''),
-      makeTx(239, '10 มิ.ย. 69 · 22:02', 'ซื้อ', 'GOOG', 120, 186.70, 'USD', ''),
-      makeTx(238, '5 มิ.ย. 69 · 21:20', 'ซื้อ', 'PTT', 10350, 34.50, 'THB', 'หุ้นไทยผ่าน Streaming'),
-      makeTx(237, '2 มิ.ย. 69 · 20:30', 'อื่นๆ', '', -0.02, 0, 'USD', 'ค่าธรรมเนียม TAF Fee'),
+      makeTx(250, '2 ก.ค. 69 · 10:15', '2026-07-02', 'ซื้อ', 'K-CHANGE-A(A)', 3000, 19.86, 'THB', 'DCA กองทุนรายเดือน'),
+      makeTx(249, '1 ก.ค. 69 · 21:04', '2026-07-01', 'ซื้อ', 'NVDA', 50, 171.35, 'USD', 'DCA ประจำสัปดาห์'),
+      makeTx(248, '1 ก.ค. 69 · 14:02', '2026-07-01', 'ซื้อ', 'GOLD96.5', 2000, 3718, 'THB', 'ออมทองรายเดือน'),
+      makeTx(247, '30 มิ.ย. 69 · 11:20', '2026-06-30', 'ปันผล', 'PTT', 510, 0, 'THB', 'ปันผลระหว่างกาล'),
+      makeTx(246, '28 มิ.ย. 69 · 20:45', '2026-06-28', 'ภาษี', 'OXY', 0.32, 0, 'USD', 'หัก ณ ที่จ่าย 15%'),
+      makeTx(245, '28 มิ.ย. 69 · 20:45', '2026-06-28', 'ปันผล', 'OXY', 2.14, 0, 'USD', ''),
+      makeTx(244, '25 มิ.ย. 69 · 21:12', '2026-06-25', 'ซื้อ', 'AAPL', 100, 212.40, 'USD', ''),
+      makeTx(243, '22 มิ.ย. 69 · 09:40', '2026-06-22', 'ฝาก', 'เงินฝากออมทรัพย์', 10000, 0, 'THB', 'เงินเดือนเข้า'),
+      makeTx(242, '20 มิ.ย. 68 · 20:38', '2025-06-20', 'ขาย', 'INTC', 64.50, 32.25, 'USD', 'ปิดสถานะ'),
+      makeTx(241, '18 มิ.ย. 68 · 21:55', '2025-06-18', 'ซื้อ', 'MSFT', 150, 448.20, 'USD', ''),
+      makeTx(240, '15 มี.ค. 68 · 20:31', '2025-03-15', 'ปันผล', 'AAPL', 1.28, 0, 'USD', ''),
+      makeTx(239, '10 มี.ค. 68 · 22:02', '2025-03-10', 'ซื้อ', 'GOOG', 120, 186.70, 'USD', ''),
+      makeTx(238, '5 ม.ค. 68 · 21:20', '2025-01-05', 'ซื้อ', 'PTT', 10350, 34.50, 'THB', 'หุ้นไทยผ่าน Streaming'),
+      makeTx(237, '2 ม.ค. 68 · 20:30', '2025-01-02', 'อื่นๆ', '', -0.02, 0, 'USD', 'ค่าธรรมเนียม TAF Fee'),
     ],
     filter: 'ทั้งหมด',
+    yearFilter: 'ทั้งหมด',
+    quarterFilter: 'ทั้งปี',
     form: { date: todayISO(), time: nowHHMM(), cls: 'stock', ccy: 'USD', type: 'ซื้อ', sym: '', amount: '', price: '', note: '' },
     realized: 4100,
     divClosed: 455,

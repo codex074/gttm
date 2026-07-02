@@ -1,10 +1,14 @@
-import type { ChangeEvent } from 'react';
+import type { ExchangeRateResult } from '../services/exchangeRate';
+import { thDate, thDateTime } from '../utils/format';
 import type { DerivedPortfolio } from '../utils/derive';
 
 interface PricesScreenProps {
   d: DerivedPortfolio;
   todayF: string;
-  setFx: (v: number) => void;
+  fxMeta: ExchangeRateResult | null;
+  fxLoading: boolean;
+  fxError: string;
+  refreshFx: () => Promise<void>;
   setPrice: (sym: string, v: number) => void;
   setCashAmount: (index: number, v: number) => void;
 }
@@ -16,9 +20,16 @@ const priceInputStyle = {
 
 const cashInputStyle = { ...priceInputStyle, width: 130 };
 
-export function PricesScreen({ d, todayF, setFx, setPrice, setCashAmount }: PricesScreenProps) {
-  const onFx = (e: ChangeEvent<HTMLInputElement>) => setFx(parseFloat(e.target.value) || 0);
-
+export function PricesScreen({
+  d,
+  todayF,
+  fxMeta,
+  fxLoading,
+  fxError,
+  refreshFx,
+  setPrice,
+  setCashAmount,
+}: PricesScreenProps) {
   return (
     <section>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '26px 0 16px', paddingBottom: 10, borderBottom: '3px dashed rgba(43,168,162,.3)' }}>
@@ -33,15 +44,54 @@ export function PricesScreen({ d, todayF, setFx, setPrice, setCashAmount }: Pric
         <div style={{ fontSize: 34 }}>💱</div>
         <div>
           <div style={{ font: '600 16px Mitr,sans-serif', color: '#6B4D00' }}>อัตราแลกเปลี่ยน USD → THB</div>
-          <div style={{ fontSize: 12.5, color: '#8A7430' }}>แก้ตัวเลขแล้วมูลค่า ฿ ทุกหน้าจะอัปเดตทันที</div>
+          <div style={{ fontSize: 12.5, color: '#8A7430' }}>
+            อัตราอ้างอิงรายวันจาก Frankfurter · ไม่ใช่ราคาเรียลไทม์
+          </div>
+          {fxMeta && (
+            <div style={{ marginTop: 5, fontSize: 12, color: '#8A7430' }}>
+              อัตราอ้างอิงวันที่ {thDate(fxMeta.referenceDate)}
+              {' · '}ดึงล่าสุดเมื่อ {thDateTime(fxMeta.fetchedAt)}
+            </div>
+          )}
+          {fxError && (
+            <div role="alert" style={{ marginTop: 5, fontSize: 12, color: '#A33D25' }}>
+              {fxError}
+            </div>
+          )}
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginLeft: 'auto' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginLeft: 'auto', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
           <span style={{ font: '700 20px Mitr,sans-serif', color: '#6B4D00' }}>$1 =</span>
-          <input type="number" step="0.05" className="fx-input" value={d.fx} onChange={onFx} style={{
-            width: 110, background: '#fff', border: '2px solid rgba(230,184,0,.5)', borderRadius: 12, padding: '12px 14px',
-            font: '700 18px Mitr,sans-serif', color: '#6B4D00', outline: 'none', textAlign: 'right',
-          }} />
+          <span style={{
+            minWidth: 100,
+            padding: '10px 14px',
+            border: '2px solid rgba(230,184,0,.5)',
+            borderRadius: 12,
+            background: '#fff',
+            color: '#6B4D00',
+            font: '700 18px Mitr,sans-serif',
+            textAlign: 'right',
+          }}>
+            {d.fx.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}
+          </span>
           <span style={{ font: '700 20px Mitr,sans-serif', color: '#6B4D00' }}>บาท</span>
+          <button
+            type="button"
+            className="press95"
+            disabled={fxLoading}
+            onClick={() => void refreshFx()}
+            style={{
+              padding: '10px 14px',
+              border: '2px solid #6B4D00',
+              borderRadius: 12,
+              background: fxLoading ? '#F0E6CC' : '#FFD23F',
+              color: '#6B4D00',
+              cursor: fxLoading ? 'wait' : 'pointer',
+              font: '600 13px Mitr,sans-serif',
+              opacity: fxLoading ? .75 : 1,
+            }}
+          >
+            {fxLoading ? 'กำลังดึงข้อมูล…' : '↻ ดึงค่าล่าสุด'}
+          </button>
         </div>
       </div>
 

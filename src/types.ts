@@ -25,6 +25,7 @@ export interface CashAccount {
 export interface Transaction {
   no: number;
   dt: string;
+  dtISO: string;
   type: TxType;
   sym: string;
   amount: number;
@@ -66,6 +67,8 @@ export interface PortfolioState {
   closed: string[];
   txs: Transaction[];
   filter: string;
+  yearFilter: string;
+  quarterFilter: string;
   form: TxForm;
   realized: number;
   divClosed: number;

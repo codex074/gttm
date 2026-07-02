@@ -2,9 +2,11 @@ import type { DerivedPortfolio } from '../utils/derive';
 
 interface DashboardScreenProps {
   d: DerivedPortfolio;
+  yearFilter: string;
 }
 
-export function DashboardScreen({ d }: DashboardScreenProps) {
+export function DashboardScreen({ d, yearFilter }: DashboardScreenProps) {
+  const hasYear = yearFilter !== 'ทั้งหมด';
   return (
     <section>
       <div style={{
@@ -32,14 +34,14 @@ export function DashboardScreen({ d }: DashboardScreenProps) {
           <div style={{ fontSize: 13, fontWeight: 600, marginTop: 2, color: d.plColor }}>{d.plPctF} จากต้นทุน (ไม่รวมเงินสด)</div>
         </div>
         <div style={{ background: '#fff', borderRadius: 16, borderLeft: '6px solid #5DADE2', boxShadow: '0 4px 16px rgba(93,173,226,.18)', padding: '16px 18px' }}>
-          <div style={{ fontSize: 13, color: '#5A7D7A', fontWeight: 600 }}>◎ เงินลงทุนสะสมทั้งหมด</div>
-          <div style={{ font: '700 28px Mitr,sans-serif', color: '#2E6E9E', marginTop: 4 }}>฿{d.investedAllF}</div>
-          <div style={{ fontSize: 13, color: '#5A7D7A', marginTop: 2 }}>≈ ${d.investedAllUSDF}</div>
+          <div style={{ fontSize: 13, color: '#5A7D7A', fontWeight: 600 }}>◎ {hasYear ? 'เงินลงทุนในปีนี้' : 'เงินลงทุนสะสมทั้งหมด'}</div>
+          <div style={{ font: '700 28px Mitr,sans-serif', color: '#2E6E9E', marginTop: 4 }}>฿{hasYear ? d.investedScopedF : d.investedAllF}</div>
+          <div style={{ fontSize: 13, color: '#5A7D7A', marginTop: 2 }}>{hasYear ? `ปี พ.ศ. ${yearFilter}` : `≈ $${d.investedAllUSDF}`}</div>
         </div>
         <div style={{ background: '#fff', borderRadius: 16, borderLeft: '6px solid #EF6C4A', boxShadow: '0 4px 16px rgba(239,108,74,.16)', padding: '16px 18px' }}>
-          <div style={{ fontSize: 13, color: '#5A7D7A', fontWeight: 600 }}>🪙 รายได้รับรู้แล้ว (ปันผล+ขาย)</div>
-          <div style={{ font: '700 28px Mitr,sans-serif', color: '#D45233', marginTop: 4 }}>฿{d.realizedTotalF}</div>
-          <div style={{ fontSize: 13, color: '#5A7D7A', marginTop: 2 }}>ปันผลสุทธิ ฿{d.divTotalF} · กำไรขาย ฿{d.realizedF}</div>
+          <div style={{ fontSize: 13, color: '#5A7D7A', fontWeight: 600 }}>🪙 {hasYear ? 'รายได้ในปีนี้' : 'รายได้รับรู้แล้ว (ปันผล+ขาย)'}</div>
+          <div style={{ font: '700 28px Mitr,sans-serif', color: '#D45233', marginTop: 4 }}>฿{hasYear ? d.realizedScopedF : d.realizedTotalF}</div>
+          <div style={{ fontSize: 13, color: '#5A7D7A', marginTop: 2 }}>{hasYear ? `ปันผลและกำไรขายในปี ${yearFilter}` : `ปันผลสุทธิ ฿${d.divTotalF} · กำไรขาย ฿${d.realizedF}`}</div>
         </div>
       </div>
 
@@ -70,6 +72,32 @@ export function DashboardScreen({ d }: DashboardScreenProps) {
             <text key={i} x={g.x} y={244} style={{ fill: '#8AA8A5', fontSize: 11, textAnchor: 'middle', fontFamily: 'Mitr' }}>{g.label}</text>
           ))}
         </svg>
+      </div>
+
+      <div style={{ background: '#fff', borderRadius: 16, boxShadow: '0 4px 20px rgba(43,168,162,.10)', padding: '18px 20px', marginTop: 14 }}>
+        <div style={{ font: '600 17px Mitr,sans-serif', color: '#1E8C86' }}>📊 การเติบโตรายไตรมาส</div>
+        {!hasYear ? (
+          <div style={{ marginTop: 14, padding: '22px 12px', textAlign: 'center', color: '#8AA8A5', background: '#F7FBFA', borderRadius: 12 }}>
+            เลือกปีเพื่อดูการเติบโตรายไตรมาส
+          </div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 16 }}>
+            {d.quarterly.map((quarter) => (
+              <div key={quarter.label}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <span style={{ font: '600 13px Mitr,sans-serif', width: 32 }}>{quarter.label}</span>
+                  <div style={{ flex: 1, height: 18, background: '#EFF8F7', borderRadius: 999, overflow: 'hidden' }}>
+                    <div style={{ height: 18, width: `${quarter.widthPct}%`, background: quarter.netColor, borderRadius: 999, transition: 'width .5s ease' }} />
+                  </div>
+                  <span style={{ width: 112, textAlign: 'right', font: '700 13px Mitr,sans-serif', color: quarter.netColor }}>{quarter.netF}</span>
+                </div>
+                <div style={{ marginLeft: 42, marginTop: 3, fontSize: 11.5, color: '#8AA8A5' }}>
+                  ซื้อ ฿{quarter.buyF} · ขาย ฿{quarter.sellF} · ปันผลสุทธิ {quarter.divF}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(310px,1fr))', gap: 14, marginTop: 14 }}>

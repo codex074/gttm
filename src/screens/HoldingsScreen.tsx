@@ -162,9 +162,9 @@ export function HoldingsScreen({ d }: HoldingsScreenProps) {
         background: '#1E8C86', borderRadius: 16, padding: '16px 20px', marginTop: 14, display: 'flex',
         gap: 24, flexWrap: 'wrap', color: '#fff', boxShadow: '0 4px 20px rgba(43,168,162,.3)',
       }}>
-        <div><div style={{ fontSize: 12, opacity: .75 }}>มูลค่ารวมทุกสินทรัพย์</div><div style={{ font: '700 20px Mitr,sans-serif' }}>฿{d.totalTHBF}</div></div>
-        <div><div style={{ fontSize: 12, opacity: .75 }}>ต้นทุนส่วนลงทุน</div><div style={{ font: '700 20px Mitr,sans-serif' }}>฿{d.totalCostF}</div></div>
-        <div><div style={{ fontSize: 12, opacity: .75 }}>กำไร/ขาดทุน</div><div style={{ font: '700 20px Mitr,sans-serif', color: '#FFD23F' }}>{d.plF} ({d.plPctF})</div></div>
+        <div><div style={{ fontSize: 12, opacity: .75 }}>มูลค่ารวมทุกสินทรัพย์</div><div style={{ font: '700 20px Mitr,sans-serif' }}>฿{d.holdingsTotalTHBF}</div></div>
+        <div><div style={{ fontSize: 12, opacity: .75 }}>ต้นทุนส่วนลงทุน</div><div style={{ font: '700 20px Mitr,sans-serif' }}>฿{d.holdingsTotalCostF}</div></div>
+        <div><div style={{ fontSize: 12, opacity: .75 }}>กำไร/ขาดทุน</div><div style={{ font: '700 20px Mitr,sans-serif', color: '#FFD23F' }}>{d.holdingsPlF} ({d.holdingsPlPctF})</div></div>
         <div style={{ marginLeft: 'auto', textAlign: 'right' }}><div style={{ fontSize: 12, opacity: .75 }}>เงินสดรวม</div><div style={{ font: '700 20px Mitr,sans-serif' }}>฿{d.cashTotalF}</div></div>
       </div>
     </section>

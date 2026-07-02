@@ -1,36 +1,325 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { seedState } from '../data/seed';
-import type { AssetClass, ConfettiPiece, PortfolioState, TabId, ToastKind, TxType } from '../types';
+import {
+  doc,
+  onSnapshot,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  Timestamp,
+} from 'firebase/firestore';
+import { emptyState, seedState } from '../data/seed';
+import {
+  getPortfolioDoc,
+  getPortfolioTransactionsCollection,
+  isFirebaseConfigured,
+} from '../services/firebase';
+import {
+  fetchLatestUsdThb,
+  type ExchangeRateResult,
+} from '../services/exchangeRate';
+import type { AssetClass, ConfettiPiece, PortfolioState, TabId, ToastKind, Transaction, TxType } from '../types';
 import { thDate, toTHB } from '../utils/format';
 
-const STORAGE_KEY = 'dime-port-dashboard-v2';
+const THAI_MONTHS: Record<string, string> = {
+  'ม.ค.': '01',
+  'ก.พ.': '02',
+  'มี.ค.': '03',
+  'เม.ย.': '04',
+  'พ.ค.': '05',
+  'มิ.ย.': '06',
+  'ก.ค.': '07',
+  'ส.ค.': '08',
+  'ก.ย.': '09',
+  'ต.ค.': '10',
+  'พ.ย.': '11',
+  'ธ.ค.': '12',
+};
 
-function loadInitialState(): PortfolioState {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return JSON.parse(raw) as PortfolioState;
-  } catch {
-    // ignore corrupt storage, fall back to seed
+function inferISODate(dateLabel: string): string | null {
+  const match = dateLabel.match(/^(\d{1,2})\s+(\S+)\s+(\d{2,4})/);
+  if (!match) return null;
+
+  const month = THAI_MONTHS[match[2]];
+  const buddhistYear = Number(match[3]) < 100 ? 2500 + Number(match[3]) : Number(match[3]);
+  const year = buddhistYear - 543;
+  if (!month || year < 1900) return null;
+
+  return `${year}-${month}-${match[1].padStart(2, '0')}`;
+}
+
+function normalizeTransaction(value: unknown): Transaction | null {
+  if (!value || typeof value !== 'object') return null;
+  const transaction = value as Partial<Transaction>;
+  const dtISO = typeof transaction.dtISO === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(transaction.dtISO)
+    ? transaction.dtISO
+    : inferISODate(typeof transaction.dt === 'string' ? transaction.dt : '');
+
+  if (
+    !dtISO
+    || typeof transaction.type !== 'string'
+    || typeof transaction.sym !== 'string'
+    || typeof transaction.amount !== 'number'
+  ) {
+    return null;
   }
-  return seedState();
+
+  const time = typeof (value as { time?: unknown }).time === 'string'
+    ? (value as { time: string }).time.slice(0, 5)
+    : '00:00';
+
+  return {
+    no: typeof transaction.no === 'number' ? transaction.no : 0,
+    dt: typeof transaction.dt === 'string' ? transaction.dt : thDate(dtISO, time),
+    dtISO,
+    type: transaction.type as TxType,
+    sym: transaction.sym,
+    amount: transaction.amount,
+    price: typeof transaction.price === 'number' ? transaction.price : 0,
+    shares: typeof transaction.shares === 'number' ? transaction.shares : 0,
+    cash: typeof transaction.cash === 'number' ? transaction.cash : 0,
+    ccy: transaction.ccy === 'THB' ? 'THB' : 'USD',
+    note: typeof transaction.note === 'string' ? transaction.note : '',
+  };
+}
+
+function normalizePortfolioState(value: unknown): PortfolioState | null {
+  if (!value || typeof value !== 'object') return null;
+  const state = value as Partial<PortfolioState>;
+  const yearFilter = typeof state.yearFilter === 'string' ? state.yearFilter : 'ทั้งหมด';
+  const quarterFilter = typeof state.quarterFilter === 'string' ? state.quarterFilter : 'ทั้งปี';
+  const transactions = Array.isArray(state.txs) ? state.txs.map(normalizeTransaction) : null;
+  const isValid = typeof state.tab === 'string'
+    && typeof state.fx === 'number'
+    && Boolean(state.prices && typeof state.prices === 'object')
+    && Array.isArray(state.holdings)
+    && Array.isArray(state.cash)
+    && Array.isArray(state.closed)
+    && Boolean(transactions && transactions.every((tx) => tx !== null))
+    && typeof state.filter === 'string'
+    && Boolean(state.form && typeof state.form === 'object')
+    && typeof state.realized === 'number'
+    && typeof state.divClosed === 'number'
+    && typeof state.investedAll === 'number';
+
+  if (!isValid) return null;
+
+  return {
+    tab: state.tab as PortfolioState['tab'],
+    fx: state.fx as number,
+    prices: state.prices as PortfolioState['prices'],
+    holdings: state.holdings as PortfolioState['holdings'],
+    cash: state.cash as PortfolioState['cash'],
+    closed: state.closed as PortfolioState['closed'],
+    txs: transactions as Transaction[],
+    filter: state.filter as string,
+    yearFilter,
+    quarterFilter,
+    form: state.form as PortfolioState['form'],
+    realized: state.realized as number,
+    divClosed: state.divClosed as number,
+    investedAll: state.investedAll as number,
+  };
 }
 
 const CONFETTI_COLORS = ['#2BA8A2', '#FFD23F', '#EF6C4A', '#5DADE2', '#FFE47A', '#3CC4BD', '#FF8A6A'];
 
-export function usePortfolioState() {
-  const [state, setState] = useState<PortfolioState>(loadInitialState);
+export function usePortfolioState(accountEmail: string | null) {
+  const [state, setState] = useState<PortfolioState>(() => seedState());
+  const [loadedAccountEmail, setLoadedAccountEmail] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(isFirebaseConfigured && Boolean(accountEmail));
+  const [persistenceError, setPersistenceError] = useState(
+    isFirebaseConfigured ? '' : 'ยังไม่ได้ตั้งค่า Firebase — การแก้ไขจะไม่ถูกบันทึก',
+  );
+  const firestoreReady = useRef(false);
+  const remoteStateFingerprint = useRef('');
+  const remoteTransactions = useRef<Transaction[] | null>(null);
+  const currentAccountEmail = useRef(accountEmail);
+  currentAccountEmail.current = accountEmail;
+  const fxRequest = useRef<AbortController | null>(null);
+  const autoFetchedFxFor = useRef('');
+  const [fxMeta, setFxMeta] = useState<ExchangeRateResult | null>(null);
+  const [fxLoading, setFxLoading] = useState(false);
+  const [fxError, setFxError] = useState('');
   const [showToast, setShowToast] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
   const [toastKind, setToastKind] = useState<ToastKind>('ok');
   const [confettiPieces, setConfettiPieces] = useState<ConfettiPiece[] | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const refreshFx = useCallback(async () => {
+    const requestedFor = currentAccountEmail.current;
+    fxRequest.current?.abort();
+    const controller = new AbortController();
+    fxRequest.current = controller;
+    setFxLoading(true);
+    setFxError('');
+
+    try {
+      const result = await fetchLatestUsdThb(controller.signal);
+      if (
+        fxRequest.current !== controller
+        || currentAccountEmail.current !== requestedFor
+      ) return;
+
+      setState((current) => ({ ...current, fx: result.rate }));
+      setFxMeta(result);
+    } catch (error) {
+      if (controller.signal.aborted || fxRequest.current !== controller) return;
+      setFxError('ดึงอัตราแลกเปลี่ยนล่าสุดไม่สำเร็จ กรุณาลองใหม่');
+    } finally {
+      if (fxRequest.current === controller) setFxLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  }, [state]);
+    firestoreReady.current = false;
+    remoteStateFingerprint.current = '';
+    remoteTransactions.current = null;
+    fxRequest.current?.abort();
+    setFxMeta(null);
+    setFxLoading(false);
+    setFxError('');
+
+    if (accountEmail) {
+      setState(emptyState());
+      setLoadedAccountEmail(null);
+      setIsLoading(true);
+      setPersistenceError('');
+    } else {
+      autoFetchedFxFor.current = '';
+      setState(seedState());
+      setLoadedAccountEmail(null);
+      setIsLoading(false);
+      setPersistenceError(
+        isFirebaseConfigured ? '' : 'ยังไม่ได้ตั้งค่า Firebase — การแก้ไขจะไม่ถูกบันทึก',
+      );
+    }
+  }, [accountEmail]);
+
+  useEffect(() => {
+    if (!accountEmail) return;
+    const docRef = getPortfolioDoc(accountEmail);
+    if (!docRef) return;
+
+    const unsubscribe = onSnapshot(
+      docRef,
+      (snapshot) => {
+        if (currentAccountEmail.current !== accountEmail) return;
+
+        if (snapshot.exists()) {
+          const remoteState = normalizePortfolioState(snapshot.data());
+          if (!remoteState) {
+            firestoreReady.current = false;
+            setPersistenceError('ข้อมูลใน Firestore เป็นโครงสร้างที่ไม่รองรับ — ยังไม่มีการเขียนทับข้อมูลเดิม');
+            setLoadedAccountEmail(accountEmail);
+            setIsLoading(false);
+            return;
+          }
+
+          const nextState = remoteTransactions.current
+            ? { ...remoteState, txs: remoteTransactions.current }
+            : remoteState;
+          const fingerprint = JSON.stringify(nextState);
+          remoteStateFingerprint.current = fingerprint;
+          setState((current) => (
+            JSON.stringify(current) === fingerprint ? current : nextState
+          ));
+        } else {
+          const initial = emptyState();
+          remoteStateFingerprint.current = JSON.stringify(initial);
+          setState(initial);
+          void setDoc(docRef, { ...initial, updatedAt: serverTimestamp() })
+            .catch(() => setPersistenceError('สร้างข้อมูลเริ่มต้นใน Firestore ไม่สำเร็จ'));
+        }
+
+        firestoreReady.current = true;
+        setLoadedAccountEmail(accountEmail);
+        setPersistenceError('');
+        setIsLoading(false);
+      },
+      () => {
+        if (currentAccountEmail.current !== accountEmail) return;
+        firestoreReady.current = false;
+        setPersistenceError(
+          'เชื่อมต่อ Firestore ไม่สำเร็จ — การแก้ไขล่าสุดอาจไม่ถูกบันทึก',
+        );
+        setLoadedAccountEmail(accountEmail);
+        setIsLoading(false);
+      },
+    );
+
+    return unsubscribe;
+  }, [accountEmail]);
+
+  useEffect(() => {
+    if (!accountEmail) return;
+    const transactionsCollection = getPortfolioTransactionsCollection(accountEmail);
+    if (!transactionsCollection) return;
+
+    const unsubscribe = onSnapshot(
+      query(transactionsCollection, orderBy('occurredAt', 'desc')),
+      (snapshot) => {
+        if (currentAccountEmail.current !== accountEmail) return;
+
+        const transactions = snapshot.docs
+          .map((transactionDoc) => normalizeTransaction(transactionDoc.data()))
+          .filter((transaction): transaction is Transaction => transaction !== null);
+
+        if (transactions.length !== snapshot.size) {
+          setPersistenceError('มีบางรายการใน Firestore ที่โครงสร้างไม่รองรับ');
+        }
+
+        remoteTransactions.current = transactions;
+        setState((current) => {
+          const nextState = { ...current, txs: transactions };
+          const fingerprint = JSON.stringify(nextState);
+          remoteStateFingerprint.current = fingerprint;
+          return JSON.stringify(current) === fingerprint ? current : nextState;
+        });
+      },
+      () => {
+        if (currentAccountEmail.current !== accountEmail) return;
+        setPersistenceError('โหลดประวัติรายการจาก Firestore ไม่สำเร็จ');
+      },
+    );
+
+    return unsubscribe;
+  }, [accountEmail]);
+
+  useEffect(() => {
+    if (!accountEmail || !firestoreReady.current) return;
+    const docRef = getPortfolioDoc(accountEmail);
+    if (!docRef) return;
+
+    const fingerprint = JSON.stringify(state);
+    if (remoteStateFingerprint.current === fingerprint) return;
+
+    const timer = setTimeout(() => {
+      setDoc(docRef, { ...state, updatedAt: serverTimestamp() })
+        .then(() => setPersistenceError(''))
+        .catch(() => setPersistenceError('บันทึกข้อมูลไป Firestore ไม่สำเร็จ'));
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [state, accountEmail]);
+
+  useEffect(() => {
+    const autoFetchKey = isFirebaseConfigured ? accountEmail : 'local';
+    const portfolioIsReady = !isFirebaseConfigured
+      || (Boolean(accountEmail) && loadedAccountEmail === accountEmail);
+    if (
+      !autoFetchKey
+      || !portfolioIsReady
+      || autoFetchedFxFor.current === autoFetchKey
+    ) return;
+
+    autoFetchedFxFor.current = autoFetchKey;
+    void refreshFx();
+  }, [accountEmail, loadedAccountEmail, refreshFx]);
 
   useEffect(() => () => {
     if (toastTimer.current) clearTimeout(toastTimer.current);
+    fxRequest.current?.abort();
   }, []);
 
   const celebrate = useCallback((msg: string, kind: ToastKind, confettiOn = true) => {
@@ -58,8 +347,12 @@ export function usePortfolioState() {
 
   const setTab = useCallback((tab: TabId) => setState((s) => ({ ...s, tab })), []);
   const setFilter = useCallback((filter: string) => setState((s) => ({ ...s, filter })), []);
-  const setFx = useCallback((fx: number) => setState((s) => ({ ...s, fx })), []);
-
+  const setYearFilter = useCallback((yearFilter: string) => {
+    setState((s) => ({ ...s, yearFilter, quarterFilter: 'ทั้งปี' }));
+  }, []);
+  const setQuarterFilter = useCallback((quarterFilter: string) => {
+    setState((s) => ({ ...s, quarterFilter }));
+  }, []);
   const setFormField = useCallback(<K extends keyof PortfolioState['form']>(key: K, value: PortfolioState['form'][K]) => {
     setState((s) => ({ ...s, form: { ...s.form, [key]: value } }));
   }, []);
@@ -173,9 +466,24 @@ export function usePortfolioState() {
       else if (F.type === 'ขาย' || F.type === 'ปันผล' || F.type === 'ฝาก') cash = Math.abs(amount);
       else cash = amount;
       const tx = {
-        no: nextNo, dt: thDate(F.date, F.time), type: F.type, sym: needSym ? sym : '',
+        no: nextNo, dt: thDate(F.date, F.time), dtISO: F.date, type: F.type, sym: needSym ? sym : '',
         amount, price: price || 0, shares: isCash ? 0 : shares, cash, ccy: F.ccy, note: F.note,
       };
+
+      const transactionsCollection = accountEmail
+        ? getPortfolioTransactionsCollection(accountEmail)
+        : null;
+      if (transactionsCollection) {
+        const transactionRef = doc(transactionsCollection);
+        const occurredAt = Timestamp.fromDate(new Date(`${F.date}T${F.time}:00+07:00`));
+        void setDoc(transactionRef, {
+          ...tx,
+          time: F.time,
+          dateTimeISO: `${F.date}T${F.time}:00+07:00`,
+          occurredAt,
+          createdAt: serverTimestamp(),
+        }).catch(() => setPersistenceError('บันทึกรายการไป Firestore ไม่สำเร็จ'));
+      }
 
       setState({
         ...s,
@@ -185,11 +493,18 @@ export function usePortfolioState() {
       });
       celebrate('🎉 บันทึกรายการเรียบร้อย!', 'ok', confettiOn);
     }
-  }, [state, celebrate]);
+  }, [state, celebrate, accountEmail]);
+
+  const isWaitingForAccount = Boolean(
+    accountEmail && loadedAccountEmail !== accountEmail,
+  );
 
   return {
-    state,
-    setTab, setFilter, setFx,
+    state: isWaitingForAccount ? emptyState() : state,
+    isLoading: isLoading || isWaitingForAccount,
+    persistenceError,
+    fxMeta, fxLoading, fxError, refreshFx,
+    setTab, setFilter, setYearFilter, setQuarterFilter,
     setFormField, setFormCls, clearForm, amtMinus, amtPlus,
     setPrice, setCashAmount,
     save,

@@ -61,10 +61,6 @@ input, select, button {
   box-shadow: 0 0 0 4px rgba(43,168,162,.15);
 }
 
-.fx-input:focus {
-  box-shadow: 0 0 0 4px rgba(255,210,63,.3);
-}
-
 .btn-save:hover {
   box-shadow: 0 6px 26px rgba(255,210,63,.55);
 }

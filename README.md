@@ -1,25 +1,89 @@
-# CODING AGENTS: READ THIS FIRST
+# Dime Port Dashboard
 
-This is a **handoff bundle** from Claude Design (claude.ai/design).
+**MY PORT — Investment Tracker** — a Thai-language single-page web app for tracking a personal
+investment portfolio across stocks (หุ้น), funds (กองทุน), gold (ทองคำ), and cash (เงินสด) held
+through Thai brokers (Dime!, FINNOMENA, Streaming), with USD/THB currency handling and
+Buddhist-era (พ.ศ.) dates.
 
-A user mocked up designs in HTML/CSS/JS using an AI design tool, then exported this bundle so a coding agent can implement the designs for real.
+Each Google account gets its own private portfolio, synced live via Firestore. Without Firebase
+configured, the app falls back to local, in-memory seed data — no backend required to try it out.
 
-## What you should do — IMPORTANT
+## Stack
 
-**Read the chat transcripts first.** There are 2 chat transcript(s) in `chats/`. The transcripts show the full back-and-forth between the user and the design assistant — they tell you **what the user actually wants** and **where they landed** after iterating. Don't skip them. The final HTML files are the output, but the chat is where the intent lives.
+- React 18 + TypeScript 5.6 (strict) + Vite 5
+- Firebase Auth (Google Sign-In) + Firestore (per-account persistence)
+- No UI/state/chart libraries — charts, the donut, and confetti are hand-rolled with inline SVG,
+  `conic-gradient`, and inline `style={{}}` objects. The only external CSS is
+  `src/styles/global.css`.
+- Installable PWA (custom Vite plugin generates the service worker at build time; see
+  `vite.config.ts`)
 
-**Read `project/Dime Port Dashboard v2.dc.html` in full.** The user had this file open when they triggered the handoff, so it's almost certainly the primary design they want built. Read it top to bottom — don't skim. Then **follow its imports**: open every file it pulls in (shared components, CSS, scripts) so you understand how the pieces fit together before you start implementing.
+## Getting started
 
-**If anything is ambiguous, ask the user to confirm before you start implementing.** It's much cheaper to clarify scope up front than to build the wrong thing.
+```bash
+npm install
+```
 
-## About the design files
+### Run without Firebase (local seed data only)
 
-The design medium is **HTML/CSS/JS** — these are prototypes, not production code. Your job is to **recreate them pixel-perfectly** in whatever technology makes sense for the target codebase (React, Vue, native, whatever fits). Match the visual output; don't copy the prototype's internal structure unless it happens to fit.
+```bash
+npm run dev
+```
 
-**Don't render these files in a browser or take screenshots unless the user asks you to.** Everything you need — dimensions, colors, layout rules — is spelled out in the source. Read the HTML and CSS directly; a screenshot won't tell you anything they don't.
+Sign-in and persistence are skipped automatically when no Firebase config is present — the app
+loads with demo seed data (`src/data/seed.ts`) held in memory only.
 
-## Bundle contents
+### Run with Firebase (Google Sign-In + Firestore persistence)
 
-- `README.md` — this file
-- `chats/` — conversation transcripts (read these!)
-- `project/` — the `Dashboard บันทึกการลงทุนหุ้น` project files (HTML prototypes, assets, components)
+1. Create a Firebase project with **Authentication → Google** and **Firestore** enabled.
+2. Copy `.env.example` to `.env.local` and fill in the `VITE_FIREBASE_*` values from your
+   Firebase project settings.
+3. Deploy `firestore.rules` (or paste them into the Firebase console) so each signed-in account
+   can only read/write its own `portfolios/{email}` document and `transactions` subcollection.
+4. `npm run dev`
+
+## Commands
+
+```bash
+npm run dev                  # Vite dev server
+npm run build                # tsc -b && vite build
+npm run preview              # preview production build
+npm run lint                 # eslint . — NOTE: no eslint config file exists yet, so this currently fails
+npm run import:transactions  # one-off: import public/Dime_Investment_Dashboard.xlsx into Firestore (see scripts/)
+```
+
+There is no test suite.
+
+## Deploy
+
+Hosting and Firestore are configured via `firebase.json` / `.firebaserc` (Firebase project id:
+see `.firebaserc`). Build first, then deploy:
+
+```bash
+npm run build
+firebase deploy
+```
+
+## Data model & scripts
+
+Portfolio data lives in Firestore at `portfolios/{email}` (aggregates: holdings, cash, prices, FX,
+running totals) with a `transactions` subcollection (one doc per transaction) and an `imports`
+subcollection (import run metadata). `scripts/import-investment-dashboard.mjs` bulk-imports
+transactions from an XLSX export; `scripts/recompute-portfolio-aggregates.mjs` replays a
+portfolio's transactions through the same reducer `usePortfolioState.ts` uses to rebuild the
+aggregate fields (holdings/realized/investedAll/etc.) after a bulk import. Both scripts default to
+dry-run and require `--commit` to write.
+
+## Project docs
+
+- **`CLAUDE.md`** (identical to `AGENTS.md`) — architecture, conventions, and gotchas for AI
+  coding agents (and a solid orientation doc for humans too).
+- **`docs/superpowers/specs/`** — design specs for individual features (Google auth per-account,
+  year/quarter filter).
+
+## Design history
+
+This app was originally scaffolded from a Claude Design (claude.ai/design) handoff bundle.
+`chats/` and `project/*.dc.html` are the original HTML/CSS/JS design prototypes and the
+conversation transcripts behind them — kept as historical reference for visual intent, not as
+code to import. The React app under `src/` is the real, current implementation.

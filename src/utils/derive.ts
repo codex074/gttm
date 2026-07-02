@@ -96,6 +96,8 @@ export interface ChartData {
 export interface TxRowView {
   no: number;
   dt: string;
+  beYear: number;
+  quarter: 1 | 2 | 3 | 4;
   type: string;
   sym: string;
   amountF: string;
@@ -105,6 +107,16 @@ export interface TxRowView {
   cashColor: string;
   note: string;
   badgeColors: [string, string];
+}
+
+export interface QuarterBar {
+  label: string;
+  netF: string;
+  netColor: string;
+  widthPct: number;
+  buyF: string;
+  sellF: string;
+  divF: string;
 }
 
 export interface PriceRowView {
@@ -152,6 +164,8 @@ export interface DerivedPortfolio {
   plColor: string;
   investedAllF: string;
   investedAllUSDF: string;
+  investedScopedF: string;
+  realizedScopedF: string;
   divTotal: number;
   divTotalF: string;
   realizedF: string;
@@ -160,6 +174,10 @@ export interface DerivedPortfolio {
   cashTotalF: string;
   cashPctF: string;
   cashCount: string;
+  holdingsTotalTHBF: string;
+  holdingsTotalCostF: string;
+  holdingsPlF: string;
+  holdingsPlPctF: string;
   chart: ChartData;
   donutGradient: string;
   donutLegend: DonutSegment[];
@@ -168,6 +186,7 @@ export interface DerivedPortfolio {
   classSections: ClassSection[];
   cashRows: CashRowView[];
   txRows: TxRowView[];
+  quarterly: QuarterBar[];
   priceGroups: PriceGroupView[];
   cashEditRows: CashEditRowView[];
   closedRows: ClosedRowView[];
@@ -181,6 +200,87 @@ const badgeColors: Record<string, [string, string]> = {
 
 function buildPath(series: number[], xs: (i: number) => number, ys: (v: number) => number): string {
   return series.map((v, i) => (i === 0 ? 'M' : 'L') + xs(i).toFixed(1) + ',' + ys(v).toFixed(1)).join(' ');
+}
+
+function txYear(tx: Transaction): number {
+  return Number(tx.dtISO.slice(0, 4)) + 543;
+}
+
+function txQuarter(tx: Transaction): 1 | 2 | 3 | 4 {
+  const month = Number(tx.dtISO.slice(5, 7));
+  return Math.min(4, Math.max(1, Math.ceil(month / 3))) as 1 | 2 | 3 | 4;
+}
+
+function inScope(tx: Transaction, year: string, quarter: string): boolean {
+  if (year === 'ทั้งหมด') return true;
+  if (txYear(tx) !== Number(year)) return false;
+  return quarter === 'ทั้งปี' || quarter === `Q${txQuarter(tx)}`;
+}
+
+export function availableYears(txs: Transaction[]): string[] {
+  return [...new Set(txs.map(txYear))].sort((a, b) => b - a).map(String);
+}
+
+export function activeSymbolsIn(txs: Transaction[], year: string, quarter: string): Set<string> | null {
+  if (year === 'ทั้งหมด') return null;
+  return new Set(txs.filter((tx) => inScope(tx, year, quarter) && tx.sym).map((tx) => tx.sym));
+}
+
+export function deriveQuarterly(txs: Transaction[], year: string, fx: number): QuarterBar[] {
+  if (year === 'ทั้งหมด') return [];
+  const totals = [1, 2, 3, 4].map((quarter) => {
+    const rows = txs.filter((tx) => txYear(tx) === Number(year) && txQuarter(tx) === quarter);
+    const sumType = (types: string[]) => rows
+      .filter((tx) => types.includes(tx.type))
+      .reduce((sum, tx) => sum + toTHB(Math.abs(tx.cash), tx.ccy, fx), 0);
+    return {
+      quarter,
+      net: rows.reduce((sum, tx) => sum + toTHB(tx.cash, tx.ccy, fx), 0),
+      buy: sumType(['ซื้อ']),
+      sell: sumType(['ขาย']),
+      div: sumType(['ปันผล']) - sumType(['ภาษี']),
+    };
+  });
+  const maxAbs = Math.max(...totals.map((item) => Math.abs(item.net)), 1);
+  return totals.map((item) => ({
+    label: `Q${item.quarter}`,
+    netF: signedTHB(item.net),
+    netColor: item.net >= 0 ? '#27AE60' : '#E74C3C',
+    widthPct: Math.max(item.net === 0 ? 0 : 4, (Math.abs(item.net) / maxAbs) * 100),
+    buyF: f0(item.buy),
+    sellF: f0(item.sell),
+    divF: signedTHB(item.div),
+  }));
+}
+
+function realizedInScope(txs: Transaction[], year: string, quarter: string, fx: number): number {
+  const positions = new Map<string, { shares: number; avg: number }>();
+  let total = 0;
+  [...txs].reverse().forEach((tx) => {
+    if (tx.type === 'ซื้อ' && tx.sym) {
+      const current = positions.get(tx.sym) ?? { shares: 0, avg: 0 };
+      const nextShares = current.shares + tx.shares;
+      positions.set(tx.sym, {
+        shares: nextShares,
+        avg: nextShares > 0 ? ((current.shares * current.avg) + tx.amount) / nextShares : 0,
+      });
+      return;
+    }
+    if (tx.type === 'ขาย' && tx.sym) {
+      const current = positions.get(tx.sym) ?? { shares: 0, avg: 0 };
+      const sold = Math.min(tx.shares, current.shares);
+      const pnl = current.shares > 0 ? tx.amount - sold * current.avg : tx.amount;
+      if (inScope(tx, year, quarter)) total += toTHB(pnl, tx.ccy, fx);
+      current.shares = Math.max(0, current.shares - sold);
+      positions.set(tx.sym, current);
+      return;
+    }
+    if (inScope(tx, year, quarter)) {
+      if (tx.type === 'ปันผล') total += toTHB(tx.amount, tx.ccy, fx);
+      if (tx.type === 'ภาษี') total -= toTHB(tx.amount, tx.ccy, fx);
+    }
+  });
+  return total;
 }
 
 export function deriveHoldingRows(holdings: Holding[], prices: Record<string, number>, fx: number): HoldingDerived[] {
@@ -238,6 +338,8 @@ function buildHoldingRow(r: HoldingDerived, i: number, cls: AssetClass, totalTHB
 export function derivePortfolio(state: PortfolioState): DerivedPortfolio {
   const fx = state.fx || 36.5;
   const rows = deriveHoldingRows(state.holdings, state.prices, fx);
+  const activeSymbols = activeSymbolsIn(state.txs, state.yearFilter, state.quarterFilter);
+  const scopedRows = activeSymbols === null ? rows : rows.filter((row) => activeSymbols.has(row.sym));
   const cashTHB = state.cash.reduce((a: number, c: CashAccount) => a + toTHB(c.amount, c.ccy, fx), 0);
   const investTHB = rows.reduce((a, r) => a + r.valTHB, 0);
   const costTHB = rows.reduce((a, r) => a + r.costTHB, 0);
@@ -245,10 +347,22 @@ export function derivePortfolio(state: PortfolioState): DerivedPortfolio {
   const plTHB = investTHB - costTHB;
   const plPct = costTHB > 0 ? (plTHB / costTHB) * 100 : 0;
   const divTotal = rows.reduce((a, r) => a + toTHB(r.div, r.ccy, fx), 0) + state.divClosed;
+  const scopedInvestTHB = scopedRows.reduce((a, r) => a + r.valTHB, 0);
+  const scopedCostTHB = scopedRows.reduce((a, r) => a + r.costTHB, 0);
+  const scopedTotalTHB = scopedInvestTHB + cashTHB;
+  const scopedPlTHB = scopedInvestTHB - scopedCostTHB;
+  const scopedPlPct = scopedCostTHB > 0 ? (scopedPlTHB / scopedCostTHB) * 100 : 0;
+  const scopeTxs = state.txs.filter((tx) => inScope(tx, state.yearFilter, state.quarterFilter));
+  const investedScoped = state.yearFilter === 'ทั้งหมด'
+    ? state.investedAll
+    : scopeTxs.filter((tx) => tx.type === 'ซื้อ').reduce((sum, tx) => sum + toTHB(tx.amount, tx.ccy, fx), 0);
+  const realizedScoped = state.yearFilter === 'ทั้งหมด'
+    ? state.realized + divTotal
+    : realizedInScope(state.txs, state.yearFilter, state.quarterFilter, fx);
 
   // class sections
   const classSections: ClassSection[] = (['stock', 'fund', 'gold'] as AssetClass[]).map((cls) => {
-    const list = rows.filter((r) => r.cls === cls).sort((a, b) => b.plPct - a.plPct);
+    const list = scopedRows.filter((r) => r.cls === cls).sort((a, b) => b.plPct - a.plPct);
     const val = list.reduce((a, r) => a + r.valTHB, 0);
     const cost = list.reduce((a, r) => a + r.costTHB, 0);
     const p = val - cost;
@@ -259,11 +373,11 @@ export function derivePortfolio(state: PortfolioState): DerivedPortfolio {
       color: clsMeta[cls].color,
       count: list.length + ' รายการ',
       valF: f0(val),
-      pctF: f2(totalTHB > 0 ? (val / totalTHB) * 100 : 0) + '%',
+      pctF: f2(scopedTotalTHB > 0 ? (val / scopedTotalTHB) * 100 : 0) + '%',
       plF: signedTHB(p),
       plPctF: (p >= 0 ? '+' : '−') + f2(cost > 0 ? Math.abs((p / cost) * 100) : 0) + '%',
       plColor: p >= 0 ? '#27AE60' : '#E74C3C',
-      rows: list.map((r, i) => buildHoldingRow(r, i, cls, totalTHB)),
+      rows: list.map((r, i) => buildHoldingRow(r, i, cls, scopedTotalTHB)),
     };
   });
 
@@ -276,7 +390,7 @@ export function derivePortfolio(state: PortfolioState): DerivedPortfolio {
       amountNF: money(c.amount, c.ccy),
       subVal: c.ccy === 'USD'
         ? '≈ ฿' + f0(toTHB(c.amount, c.ccy, fx))
-        : 'พอร์ต ' + f2(totalTHB > 0 ? (toTHB(c.amount, c.ccy, fx) / totalTHB) * 100 : 0) + '%',
+        : 'พอร์ต ' + f2(scopedTotalTHB > 0 ? (toTHB(c.amount, c.ccy, fx) / scopedTotalTHB) * 100 : 0) + '%',
     };
   });
 
@@ -326,9 +440,9 @@ export function derivePortfolio(state: PortfolioState): DerivedPortfolio {
     plF: signedTHB(r.plTHB),
   }));
 
-  // tx rows (all, filtering done by caller)
-  const txRows: TxRowView[] = state.txs.map((t: Transaction) => ({
-    no: t.no, dt: t.dt, type: t.type, sym: t.sym || '—',
+  // year/quarter scoping happens here; History adds its type filter on top.
+  const txRows: TxRowView[] = scopeTxs.map((t: Transaction) => ({
+    no: t.no, dt: t.dt, beYear: txYear(t), quarter: txQuarter(t), type: t.type, sym: t.sym || '—',
     amountF: money(Math.abs(t.amount), t.ccy),
     priceF: t.price > 0 ? moneyP(t.price, t.ccy) : '—',
     sharesF: t.shares > 0 ? f4(t.shares) : '—',
@@ -389,6 +503,8 @@ export function derivePortfolio(state: PortfolioState): DerivedPortfolio {
     plColor: plTHB >= 0 ? '#27AE60' : '#E74C3C',
     investedAllF: f0(state.investedAll),
     investedAllUSDF: f2(state.investedAll / fx),
+    investedScopedF: f0(investedScoped),
+    realizedScopedF: f0(realizedScoped),
     divTotal,
     divTotalF: f0(divTotal),
     realizedF: f0(state.realized),
@@ -397,6 +513,10 @@ export function derivePortfolio(state: PortfolioState): DerivedPortfolio {
     cashTotalF: f0(cashTHB),
     cashPctF: f2(totalTHB > 0 ? (cashTHB / totalTHB) * 100 : 0) + '%',
     cashCount: state.cash.length + ' แหล่ง',
+    holdingsTotalTHBF: f0(scopedTotalTHB),
+    holdingsTotalCostF: f0(scopedCostTHB),
+    holdingsPlF: signedTHB(scopedPlTHB),
+    holdingsPlPctF: (scopedPlPct >= 0 ? '+' : '−') + f2(Math.abs(scopedPlPct)) + '%',
     chart,
     donutGradient,
     donutLegend,
@@ -405,6 +525,7 @@ export function derivePortfolio(state: PortfolioState): DerivedPortfolio {
     classSections,
     cashRows,
     txRows,
+    quarterly: deriveQuarterly(state.txs, state.yearFilter, fx),
     priceGroups,
     cashEditRows,
     closedRows,

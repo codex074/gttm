@@ -3,38 +3,93 @@ import { Confetti } from './components/Confetti';
 import { Header } from './components/Header';
 import { TabNav } from './components/TabNav';
 import { Toast } from './components/Toast';
+import { YearFilterBar } from './components/YearFilterBar';
+import { useAuth } from './hooks/useAuth';
 import { usePortfolioState } from './hooks/usePortfolioState';
 import { AddTransactionScreen } from './screens/AddTransactionScreen';
 import { DashboardScreen } from './screens/DashboardScreen';
 import { HistoryScreen } from './screens/HistoryScreen';
 import { HoldingsScreen } from './screens/HoldingsScreen';
 import { PricesScreen } from './screens/PricesScreen';
+import { SignInScreen } from './screens/SignInScreen';
+import { isFirebaseConfigured } from './services/firebase';
 import { f2, thDate, todayISO } from './utils/format';
-import { derivePortfolio } from './utils/derive';
+import { availableYears, derivePortfolio } from './utils/derive';
 
 export default function App() {
+  const { user, authLoading, authError, signIn, signOut } = useAuth();
   const {
-    state, setTab, setFilter, setFx,
+    state, isLoading, persistenceError,
+    fxMeta, fxLoading, fxError, refreshFx,
+    setTab, setFilter, setYearFilter, setQuarterFilter,
     setFormField, setFormCls, clearForm, amtMinus, amtPlus,
     setPrice, setCashAmount,
     save,
     showToast, toastMsg, toastKind,
     confettiPieces,
-  } = usePortfolioState();
+  } = usePortfolioState(user?.email ?? null);
 
   const derived = useMemo(() => derivePortfolio(state), [state]);
+  const years = useMemo(() => availableYears(state.txs), [state.txs]);
   const todayF = useMemo(() => thDate(todayISO()), []);
   const fxF = f2(state.fx || 36.5);
+  const fxReferenceF = fxMeta ? thDate(fxMeta.referenceDate) : '';
+  const showPeriodFilter = state.tab === 'dashboard' || state.tab === 'holdings' || state.tab === 'log';
+
+  if (isFirebaseConfigured && authLoading) {
+    return (
+      <div style={{
+        minHeight: '100dvh',
+        display: 'grid',
+        placeItems: 'center',
+        color: '#5A7D7A',
+        font: '500 16px Mitr,sans-serif',
+      }}>
+        กำลังโหลดข้อมูลพอร์ต…
+      </div>
+    );
+  }
+
+  if (isFirebaseConfigured && !user) {
+    return <SignInScreen error={authError} signIn={signIn} />;
+  }
 
   return (
     <div style={{ minHeight: '100vh', fontFamily: "'Noto Sans Thai',sans-serif", color: '#1E3D3B', paddingBottom: 70 }}>
-      <Header fxF={fxF} todayF={todayF} />
+      <Header
+        fxF={fxF}
+        fxReferenceF={fxReferenceF}
+        fxLoading={fxLoading}
+        todayF={todayF}
+        user={isFirebaseConfigured ? user : null}
+        signOut={isFirebaseConfigured ? signOut : undefined}
+      />
       <TabNav tab={state.tab} setTab={setTab} />
+      {!isLoading && showPeriodFilter && (
+        <YearFilterBar
+          years={years}
+          yearFilter={state.yearFilter}
+          quarterFilter={state.quarterFilter}
+          setYearFilter={setYearFilter}
+          setQuarterFilter={setQuarterFilter}
+        />
+      )}
+
+      {persistenceError && (
+        <div style={{
+          maxWidth: 1080, margin: '12px auto 0', padding: '9px 14px', borderRadius: 10,
+          background: '#FDEAE4', color: '#A33D25', fontSize: 13,
+        }}>
+          {persistenceError}
+        </div>
+      )}
 
       <main style={{ maxWidth: 1120, margin: '0 auto', padding: '8px 20px 0' }}>
-        {state.tab === 'dashboard' && <DashboardScreen d={derived} />}
-        {state.tab === 'holdings' && <HoldingsScreen d={derived} />}
-        {state.tab === 'add' && (
+        {isLoading ? (
+          <div style={{ padding: 60, textAlign: 'center', color: '#5A7D7A', fontFamily: 'Mitr' }}>กำลังโหลดข้อมูลพอร์ต…</div>
+        ) : state.tab === 'dashboard' ? <DashboardScreen d={derived} yearFilter={state.yearFilter} /> : null}
+        {!isLoading && state.tab === 'holdings' && <HoldingsScreen d={derived} />}
+        {!isLoading && state.tab === 'add' && (
           <AddTransactionScreen
             state={state}
             setFormField={setFormField}
@@ -45,9 +100,18 @@ export default function App() {
             save={save}
           />
         )}
-        {state.tab === 'log' && <HistoryScreen d={derived} filter={state.filter} setFilter={setFilter} />}
-        {state.tab === 'prices' && (
-          <PricesScreen d={derived} todayF={todayF} setFx={setFx} setPrice={setPrice} setCashAmount={setCashAmount} />
+        {!isLoading && state.tab === 'log' && <HistoryScreen d={derived} filter={state.filter} setFilter={setFilter} />}
+        {!isLoading && state.tab === 'prices' && (
+          <PricesScreen
+            d={derived}
+            todayF={todayF}
+            fxMeta={fxMeta}
+            fxLoading={fxLoading}
+            fxError={fxError}
+            refreshFx={refreshFx}
+            setPrice={setPrice}
+            setCashAmount={setCashAmount}
+          />
         )}
       </main>
 

@@ -11,7 +11,7 @@ portfolio.
 
 This is sub-project 1 of 2. Sub-project 2 (edit/delete existing transactions) is
 out of scope here and will be designed separately once this data model lands, since
-it needs to target `portfolios/{uid}/transactions` rather than the current shared path.
+it needs to target `portfolios/{email}/transactions` rather than the current shared path.
 
 ## Goals
 
@@ -43,12 +43,12 @@ portfolios/default/transactions/{docId}
 
 New:
 ```
-portfolios/{uid}                         (uid = Firebase Auth user id)
-portfolios/{uid}/transactions/{docId}
+portfolios/{email}                       (email = signed-in Google account email)
+portfolios/{email}/transactions/{docId}
 ```
 
 `VITE_FIREBASE_PORTFOLIO_ID` is removed from `.env.example`/`.env.local` — the
-portfolio id is always the signed-in user's `uid`, never configured statically.
+portfolio id is always the signed-in user's email, never configured statically.
 
 ## Components
 
@@ -60,8 +60,8 @@ signed in, it changes to export:
 
 - `auth` — `getAuth(app)` (or `null` if `!isFirebaseConfigured`)
 - `googleProvider` — `new GoogleAuthProvider()`
-- `getPortfolioDoc(uid: string)` — `doc(database, 'portfolios', uid)`
-- `getPortfolioTransactionsCollection(uid: string)` — `collection(database, 'portfolios', uid, 'transactions')`
+- `getPortfolioDoc(email: string)` — `doc(database, 'portfolios', email)`
+- `getPortfolioTransactionsCollection(email: string)` — `collection(database, 'portfolios', email, 'transactions')`
 
 `isFirebaseConfigured` stays as the existing capability check.
 
@@ -89,18 +89,18 @@ function useAuth(): {
 
 ### `src/hooks/usePortfolioState.ts`
 
-Takes a new parameter: `usePortfolioState(uid: string | null)`.
+Takes a new parameter: `usePortfolioState(accountEmail: string | null)`.
 
 - All three existing `useEffect`s that build `portfolioDoc`/`portfolioTransactions`
-  refs now depend on `uid` and call `getPortfolioDoc(uid)` /
-  `getPortfolioTransactionsCollection(uid)` — re-subscribing whenever `uid` changes
+  refs now depend on `accountEmail` and call `getPortfolioDoc(accountEmail)` /
+  `getPortfolioTransactionsCollection(accountEmail)` — re-subscribing whenever the email changes
   (sign-in, sign-out, or switching Google accounts).
-- When `uid` is `null` (signed out, or Firebase not configured), the hook does not
+- When `accountEmail` is `null` (signed out, or Firebase not configured), the hook does not
   subscribe to Firestore at all and falls back to local in-memory `seedState()`,
   matching today's not-configured behavior.
-- First-time bootstrap (doc doesn't exist for this `uid`) writes `emptyState()`
+- First-time bootstrap (doc doesn't exist for this email) writes `emptyState()`
   instead of `seedState()`.
-- `remoteStateFingerprint` / `remoteTransactions` refs must reset when `uid`
+- `remoteStateFingerprint` / `remoteTransactions` refs must reset when the email
   changes, so stale data from a previous account doesn't leak into a fresh
   subscription during the brief window before the new snapshot arrives.
 
@@ -120,7 +120,7 @@ and stays in use for the no-Firebase local-dev path.
   - `isFirebaseConfigured && !user` → new sign-in screen (see below), nothing else
     rendered.
   - Otherwise (signed in, or Firebase not configured) → existing app shell, with
-    `usePortfolioState(user?.uid ?? null)`.
+    `usePortfolioState(user?.email ?? null)`.
 
 ### Sign-in screen (new, e.g. `src/screens/SignInScreen.tsx`)
 
@@ -142,14 +142,17 @@ New `firestore.rules`:
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /portfolios/{uid} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
+    match /portfolios/{email} {
+      allow read, write: if request.auth != null
+        && request.auth.token.email == email;
 
       match /transactions/{txId} {
-        allow read, write: if request.auth != null && request.auth.uid == uid;
+        allow read, write: if request.auth != null
+          && request.auth.token.email == email;
       }
       match /imports/{importId} {
-        allow read, write: if request.auth != null && request.auth.uid == uid;
+        allow read, write: if request.auth != null
+          && request.auth.token.email == email;
       }
     }
   }
@@ -178,9 +181,9 @@ this ships:
 - Firestore permission-denied (e.g. rules misconfigured, or a stale session):
   the existing `onSnapshot` error callbacks in `usePortfolioState` already set
   `persistenceError`; this continues to work unchanged since it's keyed off the
-  same subscriptions, just now scoped per-`uid`.
+  same subscriptions, just now scoped per account email.
 - Switching Google accounts mid-session (rare, but possible via `signIn` again
-  while already signed in) re-runs the bootstrap logic for the new `uid` exactly
+  while already signed in) re-runs the bootstrap logic for the new email exactly
   like a fresh sign-in.
 
 ## Migration / cleanup steps (ordered)
@@ -188,10 +191,10 @@ this ships:
 1. Enable Google provider + confirm authorized domains (console, manual).
 2. Implement and deploy code changes (this spec) + `firestore.rules`.
 3. Verify: sign in with a real Google account, confirm an empty portfolio is
-   created at `portfolios/{uid}`, confirm a `curl` without credentials against
-   `portfolios/{uid}` now returns a permission error.
+   created at `portfolios/{email}`, confirm a `curl` without credentials against
+   `portfolios/{email}` now returns a permission error.
 4. Delete the legacy shared data: `firebase firestore:delete --recursive
-   portfolios/default -y` (run with explicit confirmation — destructive,
+   portfolios/default --force` (run with explicit confirmation — destructive,
    irreversible, removes the 255 previously-imported transactions).
 
 ## Testing plan
@@ -201,8 +204,8 @@ No test suite exists in this repo (per `CLAUDE.md`). Verification is manual:
   behaves exactly as before.
 - Local dev with `.env.local` configured: sign-in screen appears; signing in
   creates an empty portfolio for that account; adding a transaction persists to
-  `portfolios/{uid}/transactions` and survives a refresh; signing out returns to
+  `portfolios/{email}/transactions` and survives a refresh; signing out returns to
   the sign-in screen; signing in with a second Google account sees a separate,
   empty portfolio.
 - Production: same checks against the deployed site; confirm unauthenticated
-  REST access to `portfolios/{uid}` is rejected after rules deploy.
+  REST access to `portfolios/{email}` is rejected after rules deploy.
