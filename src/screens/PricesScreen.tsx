@@ -1,6 +1,7 @@
 import type { ExchangeRateResult } from '../services/exchangeRate';
 import { thDate, thDateTime } from '../utils/format';
 import type { DerivedPortfolio } from '../utils/derive';
+import { SymbolLogo } from '../components/SymbolLogo';
 
 interface PricesScreenProps {
   d: DerivedPortfolio;
@@ -108,10 +109,16 @@ export function PricesScreen({
                 background: '#fff', borderRadius: 14, borderLeft: `6px solid ${pg.accent}`, boxShadow: '0 4px 20px rgba(43,168,162,.08)',
                 padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap',
               }}>
-                <div style={{
-                  width: 44, height: 44, flex: 'none', borderRadius: 11, background: '#1E8C86', color: '#fff',
-                  display: 'grid', placeItems: 'center', font: '700 11px Mitr,sans-serif', textAlign: 'center', padding: 2, overflow: 'hidden',
-                }}>{r.avatarLabel}</div>
+                <SymbolLogo
+                  sym={r.sym}
+                  isText={r.cls === 'stock'}
+                  label={r.avatarLabel}
+                  size={44}
+                  radius={11}
+                  fontSize={11}
+                  fallbackBg="#1E8C86"
+                  fallbackColor="#fff"
+                />
                 <div style={{ flex: 1, minWidth: 150 }}>
                   <div style={{ font: '600 14.5px Mitr,sans-serif' }}>{r.sym}</div>
                   <div style={{ fontSize: 12, color: '#8AA8A5' }}>{r.name}</div>
