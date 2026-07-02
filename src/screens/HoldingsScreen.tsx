@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
 import type { ClassSection, DerivedPortfolio, HoldingRow } from '../utils/derive';
+import { SymbolLogo } from '../components/SymbolLogo';
 
 interface HoldingsScreenProps {
   d: DerivedPortfolio;
@@ -43,11 +44,16 @@ function HoldingCard({ h }: { h: HoldingRow }) {
         width: 36, height: 36, flex: 'none', borderRadius: '50%', display: 'grid', placeItems: 'center',
         font: '700 15px Mitr,sans-serif', background: v.rankBg, color: v.rankColor,
       }}>{h.rankLabel}</div>
-      <div style={{
-        width: 48, height: 48, flex: 'none', borderRadius: 12, display: 'grid', placeItems: 'center', color: '#fff',
-        background: v.avatarBg,
-        ...(h.avatarIsText ? { font: '700 13px Mitr,sans-serif' } : { fontSize: 24 }),
-      }}>{h.avatarLabel}</div>
+      <SymbolLogo
+        sym={h.sym}
+        isText={h.avatarIsText}
+        label={h.avatarLabel}
+        size={48}
+        radius={12}
+        fontSize={h.avatarIsText ? 13 : 24}
+        fallbackBg={v.avatarBg}
+        fallbackColor="#fff"
+      />
       <div style={{ minWidth: 150, flex: 1 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
           <span style={{ font: '600 15px Mitr,sans-serif' }}>{h.sym}</span>
