@@ -11,6 +11,12 @@ export function DashboardScreen({ d, yearFilter, quarterFilter }: DashboardScree
   const hasQuarter = hasYear && quarterFilter !== 'ทั้งปี';
   const scopeName = hasQuarter ? quarterFilter : 'ปีนี้';
   const scopeCaption = hasQuarter ? `${quarterFilter} · พ.ศ. ${yearFilter}` : `ปี พ.ศ. ${yearFilter}`;
+  const realizedVal = hasYear ? d.realizedScoped : d.realizedTotal;
+  const isRealizedProfit = realizedVal > 0;
+  const realizedColor = isRealizedProfit ? '#27AE60' : '#D45233';
+  const realizedBorder = isRealizedProfit ? '#27AE60' : '#EF6C4A';
+  const realizedShadow = isRealizedProfit ? 'rgba(39,174,96,.16)' : 'rgba(239,108,74,.16)';
+
   return (
     <section>
       <div style={{
@@ -19,18 +25,28 @@ export function DashboardScreen({ d, yearFilter, quarterFilter }: DashboardScree
       }}>
         <div style={{ width: 36, height: 36, background: '#E8F6F5', borderRadius: 10, display: 'grid', placeItems: 'center', fontSize: 19 }}>📊</div>
         <h2 style={{ margin: 0, font: '600 22px Mitr,sans-serif', color: '#1E8C86' }}>ภาพรวมพอร์ต</h2>
-        <div style={{
-          marginLeft: 'auto', background: 'linear-gradient(180deg,#FFE47A,#FFD23F)', borderRadius: 999,
-          padding: '7px 18px', font: '600 14px Mitr,sans-serif', color: '#6B4D00', boxShadow: '0 4px 16px rgba(255,210,63,.4)',
-          whiteSpace: 'nowrap',
-        }}>⚡ XIRR +14.2% ต่อปี</div>
+        {d.xirrF && (
+          <div style={{
+            marginLeft: 'auto', background: 'linear-gradient(180deg,#FFE47A,#FFD23F)', borderRadius: 999,
+            padding: '7px 18px', font: '600 14px Mitr,sans-serif', color: '#6B4D00', boxShadow: '0 4px 16px rgba(255,210,63,.4)',
+            whiteSpace: 'nowrap',
+          }}>⚡ XIRR {d.xirrF} ต่อปี</div>
+        )}
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(230px,1fr))', gap: 14 }}>
         <div style={{ background: '#fff', borderRadius: 16, borderLeft: '6px solid #2BA8A2', boxShadow: '0 4px 20px rgba(43,168,162,.10)', padding: '16px 18px' }}>
           <div style={{ fontSize: 13, color: '#5A7D7A', fontWeight: 600 }}>◈ มูลค่าพอร์ตรวมทุกสินทรัพย์</div>
-          <div style={{ font: '700 28px Mitr,sans-serif', color: '#1E8C86', marginTop: 4 }}>฿{d.totalTHBF}</div>
-          <div style={{ fontSize: 13, color: '#5A7D7A', marginTop: 2 }}>≈ ${d.totalUSDF}</div>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginTop: 4, flexWrap: 'wrap' }}>
+            <div style={{ font: '700 28px Mitr,sans-serif', color: '#1E8C86' }}>฿{d.totalTHBF}</div>
+            <div style={{ fontSize: 13, color: '#5A7D7A' }}>(สินทรัพย์บาท)</div>
+          </div>
+          {d.totalUSD > 0 && (
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginTop: 2, flexWrap: 'wrap' }}>
+              <div style={{ font: '700 22px Mitr,sans-serif', color: '#17403D' }}>${d.totalUSDF}</div>
+              <div style={{ fontSize: 13, color: '#5A7D7A' }}>(หุ้น USD)</div>
+            </div>
+          )}
         </div>
         <div style={{ background: '#fff', borderRadius: 16, borderLeft: '6px solid #FFD23F', animation: 'glowPulse 2.4s infinite', padding: '16px 18px' }}>
           <div style={{ fontSize: 13, color: '#5A7D7A', fontWeight: 600 }}>△ กำไร/ขาดทุนยังไม่รับรู้</div>
@@ -39,13 +55,33 @@ export function DashboardScreen({ d, yearFilter, quarterFilter }: DashboardScree
         </div>
         <div style={{ background: '#fff', borderRadius: 16, borderLeft: '6px solid #5DADE2', boxShadow: '0 4px 16px rgba(93,173,226,.18)', padding: '16px 18px' }}>
           <div style={{ fontSize: 13, color: '#5A7D7A', fontWeight: 600 }}>◎ {hasYear ? `เงินลงทุนใน${scopeName}` : 'เงินลงทุนสะสมทั้งหมด'}</div>
-          <div style={{ font: '700 28px Mitr,sans-serif', color: '#2E6E9E', marginTop: 4 }}>฿{hasYear ? d.investedScopedF : d.investedAllF}</div>
-          <div style={{ fontSize: 13, color: '#5A7D7A', marginTop: 2 }}>{hasYear ? scopeCaption : `≈ $${d.investedAllUSDF}`}</div>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginTop: 4, flexWrap: 'wrap' }}>
+            <div style={{ font: '700 28px Mitr,sans-serif', color: '#2E6E9E' }}>฿{hasYear ? d.investedScopedF : d.investedAllF}</div>
+            {!hasYear && <div style={{ fontSize: 13, color: '#5A7D7A' }}>(ลงทุนบาท)</div>}
+          </div>
+          {hasYear ? (
+            <div style={{ fontSize: 13, color: '#5A7D7A', marginTop: 2 }}>{scopeCaption}</div>
+          ) : d.investedAllUSD > 0 ? (
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginTop: 2, flexWrap: 'wrap' }}>
+              <div style={{ font: '700 22px Mitr,sans-serif', color: '#245B80' }}>${d.investedAllUSDF}</div>
+              <div style={{ fontSize: 13, color: '#5A7D7A' }}>(ลงทุน USD)</div>
+            </div>
+          ) : null}
         </div>
-        <div style={{ background: '#fff', borderRadius: 16, borderLeft: '6px solid #EF6C4A', boxShadow: '0 4px 16px rgba(239,108,74,.16)', padding: '16px 18px' }}>
+        <div style={{ background: '#fff', borderRadius: 16, borderLeft: `6px solid ${realizedBorder}`, boxShadow: `0 4px 16px ${realizedShadow}`, padding: '16px 18px' }}>
           <div style={{ fontSize: 13, color: '#5A7D7A', fontWeight: 600 }}>🪙 {hasYear ? `รายได้ใน${scopeName}` : 'รายได้รับรู้แล้ว (ปันผล+ขาย)'}</div>
-          <div style={{ font: '700 28px Mitr,sans-serif', color: '#D45233', marginTop: 4 }}>฿{hasYear ? d.realizedScopedF : d.realizedTotalF}</div>
+          <div style={{ font: '700 28px Mitr,sans-serif', color: realizedColor, marginTop: 4 }}>฿{hasYear ? d.realizedScopedF : d.realizedTotalF}</div>
           <div style={{ fontSize: 13, color: '#5A7D7A', marginTop: 2 }}>{hasYear ? `ปันผลและกำไรขาย · ${scopeCaption}` : `ปันผลสุทธิ ฿${d.divTotalF} · กำไรขาย ฿${d.realizedF}`}</div>
+        </div>
+        <div style={{ background: '#fff', borderRadius: 16, borderLeft: '6px solid #B0A6D9', boxShadow: '0 4px 16px rgba(176,166,217,.18)', padding: '16px 18px' }}>
+          <div style={{ fontSize: 13, color: '#5A7D7A', fontWeight: 600 }}>🧾 ค่าธรรมเนียมสะสมทั้งหมด (คอมมิชชั่น+VAT)</div>
+          <div style={{ font: '700 28px Mitr,sans-serif', color: '#5A4E8A', marginTop: 4 }}>฿{d.feeAllTHBF}</div>
+          {d.feeAllUSD > 0 && (
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginTop: 2, flexWrap: 'wrap' }}>
+              <div style={{ font: '700 22px Mitr,sans-serif', color: '#5A4E8A' }}>${d.feeAllUSDF}</div>
+              <div style={{ fontSize: 13, color: '#5A7D7A' }}>(USD)</div>
+            </div>
+          )}
         </div>
       </div>
 

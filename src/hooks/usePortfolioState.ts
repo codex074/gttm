@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  deleteDoc,
   doc,
   onSnapshot,
   orderBy,
@@ -18,8 +19,9 @@ import {
   fetchLatestUsdThb,
   type ExchangeRateResult,
 } from '../services/exchangeRate';
-import type { AssetClass, ConfettiPiece, PortfolioState, TabId, ToastKind, Transaction, TxType } from '../types';
-import { thDate, toTHB } from '../utils/format';
+import type { AppId, AssetClass, CashAccount, ConfettiPiece, Holding, PortfolioState, TabId, ToastKind, Transaction, TxForm, TxType } from '../types';
+import { thDate } from '../utils/format';
+import { deriveAggregatesFromTransactions, recomputePortfolio, transactionSortKey } from '../utils/transactions';
 
 const THAI_MONTHS: Record<string, string> = {
   'ม.ค.': '01',
@@ -36,11 +38,30 @@ const THAI_MONTHS: Record<string, string> = {
   'ธ.ค.': '12',
 };
 
+const VALID_APP_IDS = new Set<AppId>(['dime', 'finnomena', 'streaming', 'bank', 'goldshop']);
+
+// A plain JSON.stringify fingerprint is sensitive to object key insertion order —
+// today the locally-built state and the Firestore-normalized state happen to build
+// their keys in the same order, but that's an accident, not a guarantee, and a future
+// field addition could silently break it (spurious "different" fingerprints trigger
+// unnecessary Firestore writes on every render). Sorting keys makes the fingerprint
+// depend only on content.
+function canonicalJSON(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalJSON).join(',')}]`;
+  if (value && typeof value === 'object') {
+    const entries = Object.entries(value as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b));
+    return `{${entries.map(([key, val]) => `${JSON.stringify(key)}:${canonicalJSON(val)}`).join(',')}}`;
+  }
+  return JSON.stringify(value);
+}
+
 function inferISODate(dateLabel: string): string | null {
   const match = dateLabel.match(/^(\d{1,2})\s+(\S+)\s+(\d{2,4})/);
   if (!match) return null;
 
   const month = THAI_MONTHS[match[2]];
+  // Legacy display strings only ever carry a 2-digit Buddhist-era year in the 25xx
+  // range (e.g. "69" -> 2569) — this heuristic doesn't generalize past that range.
   const buddhistYear = Number(match[3]) < 100 ? 2500 + Number(match[3]) : Number(match[3]);
   const year = buddhistYear - 543;
   if (!month || year < 1900) return null;
@@ -48,7 +69,18 @@ function inferISODate(dateLabel: string): string | null {
   return `${year}-${month}-${match[1].padStart(2, '0')}`;
 }
 
-function normalizeTransaction(value: unknown): Transaction | null {
+function inferTransactionClass(transaction: Partial<Transaction>): AssetClass {
+  if (transaction.cls === 'stock' || transaction.cls === 'fund' || transaction.cls === 'gold' || transaction.cls === 'cash') {
+    return transaction.cls;
+  }
+  if (transaction.type === 'ฝาก' || transaction.type === 'ถอน') return 'cash';
+  const symbol = typeof transaction.sym === 'string' ? transaction.sym.toUpperCase() : '';
+  if (symbol.includes('GOLD')) return 'gold';
+  if (symbol.includes('-')) return 'fund';
+  return 'stock';
+}
+
+function normalizeTransaction(value: unknown, documentId?: string): Transaction | null {
   if (!value || typeof value !== 'object') return null;
   const transaction = value as Partial<Transaction>;
   const dtISO = typeof transaction.dtISO === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(transaction.dtISO)
@@ -60,25 +92,32 @@ function normalizeTransaction(value: unknown): Transaction | null {
     || typeof transaction.type !== 'string'
     || typeof transaction.sym !== 'string'
     || typeof transaction.amount !== 'number'
+    || (transaction.ccy !== 'USD' && transaction.ccy !== 'THB')
   ) {
     return null;
   }
 
   const time = typeof (value as { time?: unknown }).time === 'string'
     ? (value as { time: string }).time.slice(0, 5)
-    : '00:00';
+    : (typeof transaction.dt === 'string' ? transaction.dt.match(/·\s*(\d{2}:\d{2})/)?.[1] : null) ?? '00:00';
 
   return {
+    id: documentId
+      || (typeof transaction.id === 'string' && transaction.id)
+      || `legacy-${transaction.no ?? 0}-${dtISO}-${time}`,
     no: typeof transaction.no === 'number' ? transaction.no : 0,
     dt: typeof transaction.dt === 'string' ? transaction.dt : thDate(dtISO, time),
     dtISO,
+    time,
+    cls: inferTransactionClass(transaction),
     type: transaction.type as TxType,
     sym: transaction.sym,
     amount: transaction.amount,
     price: typeof transaction.price === 'number' ? transaction.price : 0,
     shares: typeof transaction.shares === 'number' ? transaction.shares : 0,
+    fee: typeof transaction.fee === 'number' ? transaction.fee : 0,
     cash: typeof transaction.cash === 'number' ? transaction.cash : 0,
-    ccy: transaction.ccy === 'THB' ? 'THB' : 'USD',
+    ccy: transaction.ccy,
     note: typeof transaction.note === 'string' ? transaction.note : '',
   };
 }
@@ -99,21 +138,67 @@ function normalizePriceHistory(value: unknown): PortfolioState['priceHistory'] {
   );
 }
 
-function normalizePortfolioState(value: unknown): PortfolioState | null {
+function normalizePrices(value: unknown): PortfolioState['prices'] {
+  if (!value || typeof value !== 'object') return {};
+  return Object.fromEntries(
+    Object.entries(value as Record<string, unknown>)
+      .filter((entry): entry is [string, number] => typeof entry[1] === 'number' && Number.isFinite(entry[1]) && entry[1] >= 0),
+  );
+}
+
+function normalizeHolding(value: unknown): Holding | null {
+  if (!value || typeof value !== 'object') return null;
+  const h = value as Partial<Holding>;
+  if (
+    typeof h.sym !== 'string' || !h.sym
+    || (h.cls !== 'stock' && h.cls !== 'fund' && h.cls !== 'gold' && h.cls !== 'cash')
+    || (h.ccy !== 'USD' && h.ccy !== 'THB')
+    || typeof h.app !== 'string' || !VALID_APP_IDS.has(h.app as AppId)
+    || typeof h.shares !== 'number' || !Number.isFinite(h.shares)
+    || typeof h.avg !== 'number' || !Number.isFinite(h.avg)
+    || typeof h.div !== 'number' || !Number.isFinite(h.div)
+  ) return null;
+  return { cls: h.cls, app: h.app as AppId, ccy: h.ccy, sym: h.sym, shares: h.shares, avg: h.avg, div: h.div };
+}
+
+function normalizeCashAccount(value: unknown): CashAccount | null {
+  if (!value || typeof value !== 'object') return null;
+  const c = value as Partial<CashAccount>;
+  if (
+    typeof c.name !== 'string' || !c.name
+    || (c.ccy !== 'USD' && c.ccy !== 'THB')
+    || typeof c.app !== 'string' || !VALID_APP_IDS.has(c.app as AppId)
+    || typeof c.amount !== 'number' || !Number.isFinite(c.amount)
+  ) return null;
+  return { app: c.app as AppId, ccy: c.ccy, name: c.name, amount: c.amount };
+}
+
+// `form` is deliberately excluded here — it's ephemeral per-device input state,
+// never round-tripped through Firestore (see the debounced write effect below).
+type PersistedPortfolioState = Omit<PortfolioState, 'form'>;
+
+function normalizePortfolioState(value: unknown): PersistedPortfolioState | null {
   if (!value || typeof value !== 'object') return null;
   const state = value as Partial<PortfolioState>;
   const yearFilter = typeof state.yearFilter === 'string' ? state.yearFilter : 'ทั้งหมด';
   const quarterFilter = typeof state.quarterFilter === 'string' ? state.quarterFilter : 'ทั้งปี';
-  const transactions = Array.isArray(state.txs) ? state.txs.map(normalizeTransaction) : null;
+  const transactions = Array.isArray(state.txs)
+    ? state.txs.map((transaction) => normalizeTransaction(transaction))
+    : null;
+  const holdings = Array.isArray(state.holdings)
+    ? state.holdings.map((holding) => normalizeHolding(holding))
+    : null;
+  const cashAccounts = Array.isArray(state.cash)
+    ? state.cash.map((account) => normalizeCashAccount(account))
+    : null;
   const isValid = typeof state.tab === 'string'
     && typeof state.fx === 'number'
     && Boolean(state.prices && typeof state.prices === 'object')
-    && Array.isArray(state.holdings)
-    && Array.isArray(state.cash)
-    && Array.isArray(state.closed)
+    && Boolean(holdings && holdings.every((h): h is Holding => h !== null))
+    && Boolean(cashAccounts && cashAccounts.every((c): c is CashAccount => c !== null))
+    && Array.isArray(state.closed) && state.closed.every((symbol) => typeof symbol === 'string')
     && Boolean(transactions && transactions.every((tx) => tx !== null))
     && typeof state.filter === 'string'
-    && Boolean(state.form && typeof state.form === 'object')
     && typeof state.realized === 'number'
     && typeof state.divClosed === 'number'
     && typeof state.investedAll === 'number';
@@ -123,16 +208,15 @@ function normalizePortfolioState(value: unknown): PortfolioState | null {
   return {
     tab: state.tab as PortfolioState['tab'],
     fx: state.fx as number,
-    prices: state.prices as PortfolioState['prices'],
+    prices: normalizePrices(state.prices),
     priceHistory: normalizePriceHistory(state.priceHistory),
-    holdings: state.holdings as PortfolioState['holdings'],
-    cash: state.cash as PortfolioState['cash'],
-    closed: state.closed as PortfolioState['closed'],
+    holdings: holdings as Holding[],
+    cash: cashAccounts as CashAccount[],
+    closed: state.closed as string[],
     txs: transactions as Transaction[],
     filter: state.filter as string,
     yearFilter,
     quarterFilter,
-    form: state.form as PortfolioState['form'],
     realized: state.realized as number,
     divClosed: state.divClosed as number,
     investedAll: state.investedAll as number,
@@ -163,6 +247,16 @@ export function usePortfolioState(accountEmail: string | null) {
   const [toastKind, setToastKind] = useState<ToastKind>('ok');
   const [confettiPieces, setConfettiPieces] = useState<ConfettiPiece[] | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Only this slice of PortfolioState is written to / read from Firestore.
+  // form/tab/filter/yearFilter/quarterFilter are UI state; syncing them meant every
+  // keystroke in the transaction form triggered a debounced Firestore write, and two
+  // open tabs would fight over which one's filter/tab selection "won" (see Audit.md M8).
+  const persistedFingerprint = (s: PortfolioState) => canonicalJSON({
+    fx: s.fx, prices: s.prices, priceHistory: s.priceHistory, holdings: s.holdings,
+    cash: s.cash, closed: s.closed, txs: s.txs, realized: s.realized,
+    divClosed: s.divClosed, investedAll: s.investedAll,
+  });
 
   const refreshFx = useCallback(async () => {
     const requestedFor = currentAccountEmail.current;
@@ -234,19 +328,29 @@ export function usePortfolioState(accountEmail: string | null) {
             return;
           }
 
-          const nextState = remoteTransactions.current
-            ? { ...remoteState, txs: remoteTransactions.current }
-            : remoteState;
-          const fingerprint = JSON.stringify(nextState);
-          remoteStateFingerprint.current = fingerprint;
-          setState((current) => (
-            JSON.stringify(current) === fingerprint ? current : nextState
-          ));
+          // holdings/closed/investedAll/realized/divClosed are always rederived from
+          // whichever transaction list is freshest (the subcollection, which is written
+          // synchronously on save/edit/delete) rather than trusted from this doc's own
+          // stored fields, which lag behind on a 400ms debounce (Audit.md H5).
+          const txs = remoteTransactions.current ?? remoteState.txs;
+          const aggregates = deriveAggregatesFromTransactions(txs, remoteState.fx, remoteState.prices);
+          setState((current) => {
+            const nextState: PortfolioState = {
+              ...remoteState,
+              ...aggregates,
+              txs,
+              form: current.form,
+            };
+            const fingerprint = persistedFingerprint(nextState);
+            remoteStateFingerprint.current = fingerprint;
+            return persistedFingerprint(current) === fingerprint ? current : nextState;
+          });
         } else {
           const initial = emptyState();
-          remoteStateFingerprint.current = JSON.stringify(initial);
+          remoteStateFingerprint.current = persistedFingerprint(initial);
           setState(initial);
-          void setDoc(docRef, { ...initial, updatedAt: serverTimestamp() })
+          const { form: _initialForm, ...persisted } = initial;
+          void setDoc(docRef, { ...persisted, updatedAt: serverTimestamp() })
             .catch(() => setPersistenceError('สร้างข้อมูลเริ่มต้นใน Firestore ไม่สำเร็จ'));
         }
 
@@ -280,7 +384,7 @@ export function usePortfolioState(accountEmail: string | null) {
         if (currentAccountEmail.current !== accountEmail) return;
 
         const transactions = snapshot.docs
-          .map((transactionDoc) => normalizeTransaction(transactionDoc.data()))
+          .map((transactionDoc) => normalizeTransaction(transactionDoc.data(), transactionDoc.id))
           .filter((transaction): transaction is Transaction => transaction !== null);
 
         if (transactions.length !== snapshot.size) {
@@ -289,10 +393,11 @@ export function usePortfolioState(accountEmail: string | null) {
 
         remoteTransactions.current = transactions;
         setState((current) => {
-          const nextState = { ...current, txs: transactions };
-          const fingerprint = JSON.stringify(nextState);
+          const aggregates = deriveAggregatesFromTransactions(transactions, current.fx, current.prices);
+          const nextState: PortfolioState = { ...current, ...aggregates, txs: transactions };
+          const fingerprint = persistedFingerprint(nextState);
           remoteStateFingerprint.current = fingerprint;
-          return JSON.stringify(current) === fingerprint ? current : nextState;
+          return persistedFingerprint(current) === fingerprint ? current : nextState;
         });
       },
       () => {
@@ -309,11 +414,12 @@ export function usePortfolioState(accountEmail: string | null) {
     const docRef = getPortfolioDoc(accountEmail);
     if (!docRef) return;
 
-    const fingerprint = JSON.stringify(state);
+    const fingerprint = persistedFingerprint(state);
     if (remoteStateFingerprint.current === fingerprint) return;
 
     const timer = setTimeout(() => {
-      setDoc(docRef, { ...state, updatedAt: serverTimestamp() })
+      const { form: _form, ...persisted } = state;
+      setDoc(docRef, { ...persisted, updatedAt: serverTimestamp() })
         .then(() => setPersistenceError(''))
         .catch(() => setPersistenceError('บันทึกข้อมูลไป Firestore ไม่สำเร็จ'));
     }, 400);
@@ -387,7 +493,7 @@ export function usePortfolioState(accountEmail: string | null) {
   }, []);
 
   const clearForm = useCallback(() => {
-    setState((s) => ({ ...s, form: { ...s.form, sym: '', amount: '', price: '', note: '' } }));
+    setState((s) => ({ ...s, form: { ...s.form, sym: '', amount: '', price: '', shares: '', fee: '', note: '' } }));
   }, []);
 
   const amtStep = (ccy: string) => (ccy === 'USD' ? 10 : 100);
@@ -430,100 +536,197 @@ export function usePortfolioState(accountEmail: string | null) {
     const F = s.form;
     const amount = parseFloat(F.amount);
     const price = parseFloat(F.price);
+    const fee = parseFloat(F.fee || '') || 0;
     const isCash = F.cls === 'cash';
     const sym = isCash ? (F.sym || '').trim() : (F.sym || '').trim().toUpperCase();
     const needSym = isCash || (['ซื้อ', 'ขาย', 'ปันผล', 'ภาษี'] as TxType[]).includes(F.type);
+    const isTradeType = !isCash && (F.type === 'ซื้อ' || F.type === 'ขาย');
 
     if (needSym && !sym) return celebrate(isCash ? '⚠️ กรุณาระบุชื่อบัญชี' : '⚠️ กรุณาระบุสัญลักษณ์', 'error');
-    if (!amount || (F.type !== 'อื่นๆ' && amount <= 0)) return celebrate('⚠️ กรุณาระบุจำนวนเงิน', 'error');
-    if (!isCash && (F.type === 'ซื้อ' || F.type === 'ขาย') && (!price || price <= 0)) {
+    // 'อื่นๆ' entries (e.g. a bare fee memo) are allowed to be 0 or negative; every
+    // other type still requires a positive amount.
+    if (Number.isNaN(amount) || (F.type !== 'อื่นๆ' && amount <= 0)) return celebrate('⚠️ กรุณาระบุจำนวนเงิน', 'error');
+    if (isTradeType && (!price || price <= 0)) {
       return celebrate('⚠️ กรุณาระบุราคาต่อหน่วย', 'error');
     }
+    if (isTradeType && fee < 0) return celebrate('⚠️ ค่าธรรมเนียมติดลบไม่ได้', 'error');
 
-    {
-      let holdings = s.holdings.map((h) => ({ ...h }));
-      let cashArr = s.cash.map((c) => ({ ...c }));
-      const prices = { ...s.prices };
-      let closed = [...s.closed];
-      let { realized, investedAll, divClosed } = s;
-      const shares = price > 0 ? amount / price : 0;
+    const manualShares = parseFloat(F.shares || '');
+    const grossForShares = F.type === 'ซื้อ'
+      ? Math.max(0, amount - fee)
+      : F.type === 'ขาย'
+        ? amount + fee
+        : amount;
+    const shares = manualShares > 0 ? manualShares : (price > 0 ? grossForShares / price : 0);
 
-      if (isCash) {
-        let c = cashArr.find((x) => x.name === sym);
-        if (!c) {
-          c = { app: 'bank', ccy: F.ccy, name: sym, amount: 0 };
-          cashArr.push(c);
-        }
-        if (F.type === 'ฝาก') c.amount += amount;
-        else c.amount = Math.max(0, c.amount - amount);
-      } else if (F.type === 'ซื้อ') {
-        investedAll += toTHB(amount, F.ccy, s.fx);
-        if (!prices[sym]) prices[sym] = price;
-        const h = holdings.find((x) => x.sym === sym && x.cls === F.cls);
-        if (h) {
-          h.avg = (h.shares * h.avg + amount) / (h.shares + shares);
-          h.shares += shares;
-        } else {
-          const app = F.cls === 'fund' ? 'finnomena' : F.cls === 'gold' ? 'goldshop' : (F.ccy === 'THB' ? 'streaming' : 'dime');
-          holdings.push({ cls: F.cls, app, ccy: F.ccy, sym, shares, avg: price, div: 0 });
-          closed = closed.filter((c) => c !== sym);
-        }
-      } else if (F.type === 'ขาย') {
-        const h = holdings.find((x) => x.sym === sym && x.cls === F.cls);
-        if (h) {
-          const sold = Math.min(shares, h.shares);
-          realized += toTHB(amount - sold * h.avg, h.ccy, s.fx);
-          h.shares -= sold;
-          if (h.shares < 1e-6) {
-            holdings = holdings.filter((x) => x !== h);
-            if (h.cls === 'stock') closed.unshift(sym);
-          }
-        } else {
-          realized += toTHB(amount, F.ccy, s.fx);
-        }
-      } else if (F.type === 'ปันผล') {
-        const h = holdings.find((x) => x.sym === sym);
-        if (h) h.div += amount;
-        else divClosed += toTHB(amount, F.ccy, s.fx);
-      } else if (F.type === 'ภาษี') {
-        const h = holdings.find((x) => x.sym === sym);
-        if (h) h.div -= amount;
-      }
+    const nextNo = Math.max(0, ...s.txs.map((item) => item.no)) + 1;
+    let cash = 0;
+    if (F.type === 'ซื้อ' || F.type === 'ภาษี' || F.type === 'ถอน') cash = -Math.abs(amount);
+    else if (F.type === 'ขาย' || F.type === 'ปันผล' || F.type === 'ฝาก') cash = Math.abs(amount);
+    else cash = amount;
+    const transactionTime = F.time || '00:00';
+    const tx: Transaction = {
+      id: `tx-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      no: nextNo, dt: thDate(F.date, transactionTime), dtISO: F.date, time: transactionTime, cls: F.cls,
+      type: F.type, sym: needSym ? sym : '',
+      amount, price: price || 0, shares: isCash ? 0 : shares, fee: isCash ? 0 : fee, cash, ccy: F.ccy, note: F.note,
+    };
 
-      const nextNo = (s.txs[0] ? s.txs[0].no : 0) + 1;
-      let cash = 0;
-      if (F.type === 'ซื้อ' || F.type === 'ภาษี' || F.type === 'ถอน') cash = -Math.abs(amount);
-      else if (F.type === 'ขาย' || F.type === 'ปันผล' || F.type === 'ฝาก') cash = Math.abs(amount);
-      else cash = amount;
-      const tx = {
-        no: nextNo, dt: thDate(F.date, F.time), dtISO: F.date, type: F.type, sym: needSym ? sym : '',
-        amount, price: price || 0, shares: isCash ? 0 : shares, cash, ccy: F.ccy, note: F.note,
-      };
+    const transactionsCollection = accountEmail
+      ? getPortfolioTransactionsCollection(accountEmail)
+      : null;
+    if (transactionsCollection) {
+      const transactionRef = doc(transactionsCollection);
+      tx.id = transactionRef.id;
+      const occurredAt = Timestamp.fromDate(new Date(`${F.date}T${transactionTime}:00+07:00`));
+      void setDoc(transactionRef, {
+        ...tx,
+        dateTimeISO: `${F.date}T${transactionTime}:00+07:00`,
+        occurredAt,
+        createdAt: serverTimestamp(),
+      }).catch(() => setPersistenceError('บันทึกรายการไป Firestore ไม่สำเร็จ'));
+    }
 
-      const transactionsCollection = accountEmail
-        ? getPortfolioTransactionsCollection(accountEmail)
-        : null;
-      if (transactionsCollection) {
-        const transactionRef = doc(transactionsCollection);
-        const occurredAt = Timestamp.fromDate(new Date(`${F.date}T${F.time}:00+07:00`));
-        void setDoc(transactionRef, {
-          ...tx,
-          time: F.time,
-          dateTimeISO: `${F.date}T${F.time}:00+07:00`,
-          occurredAt,
-          createdAt: serverTimestamp(),
-        }).catch(() => setPersistenceError('บันทึกรายการไป Firestore ไม่สำเร็จ'));
-      }
+    const nextTxs = [tx, ...s.txs];
+    const aggregates = recomputePortfolio(s, nextTxs);
 
-      setState({
-        ...s,
-        holdings, cash: cashArr, prices, closed, realized, investedAll, divClosed,
-        txs: [tx, ...s.txs],
-        form: { ...s.form, sym: '', amount: '', price: '', note: '' },
-      });
+    setState({
+      ...s,
+      holdings: aggregates.holdings, cash: aggregates.cash, prices: aggregates.prices, closed: aggregates.closed,
+      realized: aggregates.realized, investedAll: aggregates.investedAll, divClosed: aggregates.divClosed,
+      txs: nextTxs,
+      form: { ...s.form, sym: '', amount: '', price: '', shares: '', fee: '', note: '' },
+    });
+
+    if (isTradeType && amount > 0 && fee >= amount) {
+      celebrate('⚠️ ค่าธรรมเนียมมากกว่าหรือเท่ากับจำนวนเงิน — บันทึกแล้ว แต่กรุณาตรวจสอบรายการนี้', 'error', false);
+    } else if (aggregates.warnings.length > 0) {
+      celebrate('⚠️ ' + aggregates.warnings[0], 'error', false);
+    } else {
       celebrate('🎉 บันทึกรายการเรียบร้อย!', 'ok', confettiOn);
     }
   }, [state, celebrate, accountEmail]);
+
+  const updateTransaction = useCallback((transactionId: string, form: TxForm) => {
+    const existing = state.txs.find((tx) => tx.id === transactionId);
+    if (!existing) {
+      celebrate('⚠️ ไม่พบรายการที่ต้องการแก้ไข', 'error', false);
+      return false;
+    }
+
+    const amount = parseFloat(form.amount);
+    const price = parseFloat(form.price);
+    const fee = parseFloat(form.fee || '') || 0;
+    const isCash = form.cls === 'cash';
+    const sym = isCash ? form.sym.trim() : form.sym.trim().toUpperCase();
+    const needSym = isCash || (['ซื้อ', 'ขาย', 'ปันผล', 'ภาษี'] as TxType[]).includes(form.type);
+    const isTradeType = !isCash && (form.type === 'ซื้อ' || form.type === 'ขาย');
+
+    if (needSym && !sym) {
+      celebrate(isCash ? '⚠️ กรุณาระบุชื่อบัญชี' : '⚠️ กรุณาระบุสัญลักษณ์', 'error', false);
+      return false;
+    }
+    if (Number.isNaN(amount) || (form.type !== 'อื่นๆ' && amount <= 0)) {
+      celebrate('⚠️ กรุณาระบุจำนวนเงิน', 'error', false);
+      return false;
+    }
+    if (isTradeType && (!price || price <= 0)) {
+      celebrate('⚠️ กรุณาระบุราคาต่อหน่วย', 'error', false);
+      return false;
+    }
+    if (isTradeType && fee < 0) {
+      celebrate('⚠️ ค่าธรรมเนียมติดลบไม่ได้', 'error', false);
+      return false;
+    }
+
+    const transactionTime = form.time || '00:00';
+    const manualShares = parseFloat(form.shares || '');
+    const grossForShares = form.type === 'ซื้อ'
+      ? Math.max(0, amount - fee)
+      : form.type === 'ขาย'
+        ? amount + fee
+        : amount;
+    const shares = manualShares > 0 ? manualShares : (!isCash && price > 0 ? grossForShares / price : 0);
+    let cash = amount;
+    if (form.type === 'ซื้อ' || form.type === 'ภาษี' || form.type === 'ถอน') cash = -Math.abs(amount);
+    else if (form.type === 'ขาย' || form.type === 'ปันผล' || form.type === 'ฝาก') cash = Math.abs(amount);
+
+    const updated: Transaction = {
+      ...existing,
+      dt: thDate(form.date, transactionTime),
+      dtISO: form.date,
+      time: transactionTime,
+      cls: form.cls,
+      type: form.type,
+      sym: needSym ? sym : '',
+      amount,
+      price: price || 0,
+      shares,
+      fee: isCash ? 0 : fee,
+      cash,
+      ccy: form.ccy,
+      note: form.note,
+    };
+    const nextTransactions = state.txs
+      .map((tx) => (tx.id === transactionId ? updated : tx))
+      .sort((left, right) => transactionSortKey(right).localeCompare(transactionSortKey(left)));
+    const aggregates = recomputePortfolio(state, nextTransactions);
+
+    setState((current) => ({
+      ...current,
+      holdings: aggregates.holdings, cash: aggregates.cash, prices: aggregates.prices, closed: aggregates.closed,
+      realized: aggregates.realized, investedAll: aggregates.investedAll, divClosed: aggregates.divClosed,
+      txs: nextTransactions,
+    }));
+
+    const transactionsCollection = accountEmail
+      ? getPortfolioTransactionsCollection(accountEmail)
+      : null;
+    if (transactionsCollection) {
+      const transactionRef = doc(transactionsCollection, transactionId);
+      const occurredAt = Timestamp.fromDate(new Date(`${form.date}T${transactionTime}:00+07:00`));
+      void setDoc(transactionRef, {
+        ...updated,
+        dateTimeISO: `${form.date}T${transactionTime}:00+07:00`,
+        occurredAt,
+        updatedAt: serverTimestamp(),
+      }, { merge: true }).catch(() => setPersistenceError('แก้ไขรายการใน Firestore ไม่สำเร็จ'));
+    }
+
+    if (isTradeType && amount > 0 && fee >= amount) {
+      celebrate('⚠️ ค่าธรรมเนียมมากกว่าหรือเท่ากับจำนวนเงิน — บันทึกแล้ว แต่กรุณาตรวจสอบรายการนี้', 'error', false);
+    } else if (aggregates.warnings.length > 0) {
+      celebrate('⚠️ ' + aggregates.warnings[0], 'error', false);
+    } else {
+      celebrate('✅ แก้ไขรายการเรียบร้อย', 'ok', false);
+    }
+    return true;
+  }, [accountEmail, celebrate, state]);
+
+  const deleteTransaction = useCallback((transactionId: string) => {
+    if (!state.txs.some((tx) => tx.id === transactionId)) {
+      return celebrate('⚠️ ไม่พบรายการที่ต้องการลบ', 'error', false);
+    }
+
+    const nextTransactions = state.txs.filter((tx) => tx.id !== transactionId);
+    const aggregates = recomputePortfolio(state, nextTransactions);
+    setState((current) => ({
+      ...current,
+      holdings: aggregates.holdings, cash: aggregates.cash, prices: aggregates.prices, closed: aggregates.closed,
+      realized: aggregates.realized, investedAll: aggregates.investedAll, divClosed: aggregates.divClosed,
+      txs: nextTransactions,
+    }));
+
+    const transactionsCollection = accountEmail
+      ? getPortfolioTransactionsCollection(accountEmail)
+      : null;
+    if (transactionsCollection) {
+      void deleteDoc(doc(transactionsCollection, transactionId))
+        .catch(() => setPersistenceError('ลบรายการจาก Firestore ไม่สำเร็จ'));
+    }
+
+    celebrate('🗑️ ลบรายการเรียบร้อย', 'ok', false);
+  }, [accountEmail, celebrate, state]);
 
   const isWaitingForAccount = Boolean(
     accountEmail && loadedAccountEmail !== accountEmail,
@@ -537,7 +740,7 @@ export function usePortfolioState(accountEmail: string | null) {
     setTab, setFilter, setYearFilter, setQuarterFilter,
     setFormField, setFormCls, clearForm, amtMinus, amtPlus,
     setPrice, setHistoricalPrice, setCashAmount,
-    save,
+    save, updateTransaction, deleteTransaction,
     showToast, toastMsg, toastKind,
     confettiPieces,
   };

@@ -15,7 +15,7 @@ interface TabNavProps {
 
 export function TabNav({ tab, setTab }: TabNavProps) {
   return (
-    <nav style={{
+    <nav className="tab-nav" aria-label="เมนูหลัก" style={{
       maxWidth: 1120, margin: '-58px auto 0', padding: '0 20px', display: 'flex', gap: 10,
       flexWrap: 'wrap', position: 'relative', zIndex: 5,
     }}>
@@ -24,7 +24,7 @@ export function TabNav({ tab, setTab }: TabNavProps) {
         return (
           <button
             key={t.id}
-            className="press94"
+            className="press94 tab-nav-button"
             onClick={() => setTab(t.id)}
             style={{
               display: 'flex', alignItems: 'center', gap: 8, padding: '12px 20px', borderRadius: 999,

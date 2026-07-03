@@ -16,6 +16,12 @@ export function toTHB(v: number, ccy: Currency, fx: number): number {
   return ccy === 'USD' ? v * (fx || 36.5) : v;
 }
 
+export function convertCcy(v: number, fromCcy: Currency, toCcy: Currency, fx: number): number {
+  if (fromCcy === toCcy) return v;
+  const rate = fx || 36.5;
+  return fromCcy === 'USD' ? v * rate : v / rate;
+}
+
 export function money(v: number, ccy: Currency): string {
   return ccy === 'USD' ? '$' + f2(v) : '฿' + f0(v);
 }
@@ -44,14 +50,25 @@ export function thDate(iso: string, time?: string): string {
   return `${+p[2]} ${THAI_MONTHS[(+p[1]) - 1]} ${be}${time ? ' · ' + time : ''}`;
 }
 
+// The app records occurredAt with a hard-coded +07:00 offset (usePortfolioState.ts's
+// save()), so "today"/"now" must be anchored to Asia/Bangkok rather than the device's
+// local timezone — otherwise users outside Thailand get an off-by-one-day date here.
+function bangkokParts(): Record<Intl.DateTimeFormatPartTypes, string> {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Bangkok',
+    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
+  }).formatToParts(new Date());
+  return Object.fromEntries(parts.map((part) => [part.type, part.value])) as Record<Intl.DateTimeFormatPartTypes, string>;
+}
+
 export function todayISO(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const p = bangkokParts();
+  return `${p.year}-${p.month}-${p.day}`;
 }
 
 export function nowHHMM(): string {
-  const d = new Date();
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const p = bangkokParts();
+  return `${p.hour}:${p.minute}`;
 }
 
 export function thDateTime(isoTimestamp: string): string {

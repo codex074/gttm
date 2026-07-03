@@ -24,13 +24,13 @@ export function Header({ fxF, fxReferenceF, fxLoading, todayF, user, signOut }: 
   const initial = (user?.displayName || user?.email || '?').trim().charAt(0).toUpperCase();
 
   return (
-    <header style={{
+    <header className="app-header" style={{
       background: 'linear-gradient(165deg,#1E8C86 0%,#2BA8A2 70%,#3CC4BD 100%)',
       padding: '30px 20px 96px', position: 'relative', overflow: 'hidden',
     }}>
       <div style={{ position: 'absolute', right: -40, top: -50, width: 220, height: 220, borderRadius: '50%', background: 'rgba(255,255,255,.07)' }} />
       <div style={{ position: 'absolute', right: 90, bottom: -70, width: 160, height: 160, borderRadius: '50%', background: 'rgba(255,255,255,.06)' }} />
-      <div style={{
+      <div className="header-inner" style={{
         maxWidth: 1120, margin: '0 auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
         gap: 16, flexWrap: 'wrap', position: 'relative',
       }}>
@@ -63,7 +63,7 @@ export function Header({ fxF, fxReferenceF, fxLoading, todayF, user, signOut }: 
           </div>
         </div>
 
-        <div className="header-meta" style={{ display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'stretch', width: 328, maxWidth: '100%' }}>
+        <div className="header-meta" style={{ display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'stretch', width: 270, maxWidth: '100%' }}>
           {user && signOut && (
             <div style={{
               display: 'flex',
@@ -132,7 +132,7 @@ export function Header({ fxF, fxReferenceF, fxLoading, todayF, user, signOut }: 
             borderRadius: 20,
             boxShadow: '0 10px 28px rgba(23,64,61,.16)',
           }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12, padding: '10px 14px' }}>
               <div style={{ display: 'flex', alignItems: 'center' }}>
                 <img src="/icons/dime.png" alt="Dime!" title="Dime!" style={{
                   width: 34, height: 34, borderRadius: '50%', border: '2px solid #17403D', display: 'block',
@@ -147,21 +147,17 @@ export function Header({ fxF, fxReferenceF, fxLoading, todayF, user, signOut }: 
                   position: 'relative', zIndex: 1, marginLeft: -8, background: '#144A7C',
                 }} />
               </div>
-              <div style={{ minWidth: 0 }}>
-                <div style={{ font: '500 10px Mitr,sans-serif', color: '#6E8B88' }}>บัญชีลงทุน</div>
-                <div style={{ font: '600 13px Mitr,sans-serif', color: '#1E8C86' }}>Dime! · FINNOMENA · Streaming</div>
-              </div>
             </div>
             <div style={{ height: 1, background: 'rgba(30,140,134,.12)', margin: '0 14px' }} />
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14, padding: '9px 14px 10px' }}>
               <div style={{ minWidth: 0 }}>
                 <div style={{ font: '500 10px Mitr,sans-serif', color: '#6E8B88' }}>อัตราแลกเปลี่ยน</div>
-                <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, color: '#17403D' }}>
-                  <span style={{ font: '700 16px Mitr,sans-serif' }}>USD/THB {fxF}</span>
+                <div style={{ color: '#17403D' }}>
+                  <div style={{ font: '700 16px Mitr,sans-serif' }}>USD/THB {fxF}</div>
                   {(fxLoading || fxReferenceF) && (
-                    <span style={{ font: "500 9.5px 'Noto Sans Thai',sans-serif", color: '#78918F', whiteSpace: 'nowrap' }}>
+                    <div style={{ font: "500 9.5px 'Noto Sans Thai',sans-serif", color: '#78918F', marginTop: 1 }}>
                       {fxLoading ? 'กำลังอัปเดต…' : `อ้างอิง ${fxReferenceF}`}
-                    </span>
+                    </div>
                   )}
                 </div>
               </div>

@@ -123,7 +123,7 @@ export function HoldingsScreen({ d }: HoldingsScreenProps) {
       }}>
         <div style={{ width: 36, height: 36, background: '#E8F6F5', borderRadius: 10, display: 'grid', placeItems: 'center', fontSize: 19 }}>🏆</div>
         <h2 style={{ margin: 0, font: '600 22px Mitr,sans-serif', color: '#1E8C86' }}>สรุปพอร์ตรายสินทรัพย์</h2>
-        <div style={{ marginLeft: 'auto', fontSize: 13, color: '#5A7D7A' }}>แยกตามประเภท · จัดอันดับตาม กำไร/ขาดทุน (%)</div>
+        <div style={{ marginLeft: 'auto', fontSize: 13, color: '#5A7D7A' }}>แยกตามประเภท · จัดอันดับตามสัดส่วนพอร์ต (มากไปน้อย)</div>
       </div>
 
       {d.classSections.map((cs) => <ClassSectionBlock key={cs.cls} cs={cs} />)}

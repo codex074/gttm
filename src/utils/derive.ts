@@ -1,6 +1,7 @@
 import { appsMeta, clsMeta, names } from '../data/seed';
 import type { AppMeta, AssetClass, CashAccount, Holding, PortfolioState, Transaction } from '../types';
 import { f0, f2, f4, moneyP, money, signedNative, signedTHB, toTHB, todayISO } from './format';
+import { resolveSell, sortTransactionsChronological } from './transactions';
 
 export interface HoldingDerived extends Holding {
   price: number;
@@ -98,12 +99,15 @@ export interface ChartData {
 }
 
 export interface TxRowView {
+  id: string;
   no: number;
   dt: string;
+  dtISO: string;
   beYear: number;
   quarter: 1 | 2 | 3 | 4;
   type: string;
   sym: string;
+  assetName: string;
   amountF: string;
   priceF: string;
   sharesF: string;
@@ -130,6 +134,7 @@ export interface PriceRowView {
   avatarLabel: string;
   cur: string;
   price: number;
+  unitsF: string;
 }
 
 export interface PriceGroupView {
@@ -158,7 +163,9 @@ export interface ClosedRowView {
 
 export interface DerivedPortfolio {
   fx: number;
+  xirrF: string | null;
   totalTHB: number;
+  totalUSD: number;
   totalTHBF: string;
   totalUSDF: string;
   totalCostF: string;
@@ -167,12 +174,19 @@ export interface DerivedPortfolio {
   plPctF: string;
   plColor: string;
   investedAllF: string;
+  investedAllUSD: number;
   investedAllUSDF: string;
+  feeAllTHB: number;
+  feeAllTHBF: string;
+  feeAllUSD: number;
+  feeAllUSDF: string;
   investedScopedF: string;
+  realizedScoped: number;
   realizedScopedF: string;
   divTotal: number;
   divTotalF: string;
   realizedF: string;
+  realizedTotal: number;
   realizedTotalF: string;
   cashTHB: number;
   cashTotalF: string;
@@ -329,6 +343,14 @@ function buildLiveChart(
     if (!shares.has(sym)) shares.set(sym, Math.max(0, -net));
   });
 
+  // Known limitation (Audit.md M7): this chart reconstructs historical portfolio value
+  // by walking backward from today's totals, so every historical point is an estimate,
+  // not a stored snapshot — it uses today's FX for every past USD position (labeled
+  // above) and falls back to the latest known price for months with no recorded
+  // history. `state.investedAll` is now always derived with the *same* current-fx
+  // formula as `allBuys` below (see transactions.ts's recomputePortfolio), which
+  // removes the FX-drift bias that used to make `invested` silently clamp to 0 here —
+  // but the backward reconstruction itself remains an approximation.
   const allCashFlow = txs.reduce((sum, tx) => sum + toTHB(tx.cash, tx.ccy, fx), 0);
   const allBuys = txs
     .filter((tx) => tx.type === 'ซื้อ')
@@ -460,6 +482,8 @@ export function deriveQuarterly(txs: Transaction[], year: string, fx: number): Q
     label: `Q${item.quarter}`,
     netF: signedTHB(item.net),
     netColor: item.net >= 0 ? '#27AE60' : '#E74C3C',
+    // Deliberate 4% floor so a near-zero bar stays visible/tappable — read the label
+    // (netF), not the bar length, for the actual proportion (Audit.md L7).
     widthPct: Math.max(item.net === 0 ? 0 : 4, (Math.abs(item.net) / maxAbs) * 100),
     buyF: f0(item.buy),
     sellF: f0(item.sell),
@@ -467,26 +491,37 @@ export function deriveQuarterly(txs: Transaction[], year: string, fx: number): Q
   }));
 }
 
+// Positions are replayed strictly oldest-to-newest via sortTransactionsChronological
+// rather than trusting txs' stored array order (save() prepends new entries, but a
+// backdated entry or an out-of-order Firestore snapshot can leave that order wrong —
+// Audit.md M4). The sell branch shares transactions.ts's resolveSell so a sell with no
+// matching position never gets misread as pure profit (Audit.md H2/M6).
 function realizedInScope(txs: Transaction[], year: string, quarter: string, fx: number): number {
   const positions = new Map<string, { shares: number; avg: number }>();
   let total = 0;
-  [...txs].reverse().forEach((tx) => {
+  sortTransactionsChronological(txs).forEach((tx) => {
+    const key = `${tx.sym}::${tx.cls}`;
     if (tx.type === 'ซื้อ' && tx.sym) {
-      const current = positions.get(tx.sym) ?? { shares: 0, avg: 0 };
+      const current = positions.get(key) ?? { shares: 0, avg: 0 };
       const nextShares = current.shares + tx.shares;
-      positions.set(tx.sym, {
+      positions.set(key, {
         shares: nextShares,
         avg: nextShares > 0 ? ((current.shares * current.avg) + tx.amount) / nextShares : 0,
       });
       return;
     }
     if (tx.type === 'ขาย' && tx.sym) {
-      const current = positions.get(tx.sym) ?? { shares: 0, avg: 0 };
-      const sold = Math.min(tx.shares, current.shares);
-      const pnl = current.shares > 0 ? tx.amount - sold * current.avg : tx.amount;
-      if (inScope(tx, year, quarter)) total += toTHB(pnl, tx.ccy, fx);
-      current.shares = Math.max(0, current.shares - sold);
-      positions.set(tx.sym, current);
+      let current = positions.get(key);
+      if (!current) {
+        for (const [posKey, pos] of positions) {
+          if (posKey.startsWith(`${tx.sym}::`)) { current = pos; break; }
+        }
+      }
+      const outcome = resolveSell(tx.shares, current, tx.amount);
+      if (outcome.matched && current) {
+        if (inScope(tx, year, quarter)) total += toTHB(outcome.pnlNative, tx.ccy, fx);
+        current.shares -= outcome.soldShares;
+      }
       return;
     }
     if (inScope(tx, year, quarter)) {
@@ -495,6 +530,54 @@ function realizedInScope(txs: Transaction[], year: string, quarter: string, fx: 
     }
   });
   return total;
+}
+
+// Money-weighted return (XIRR) of the invest/divest events on stock/fund/gold
+// positions: ซื้อ (negative, capital committed), ขาย/ปันผล (positive, proceeds/income),
+// ภาษี (negative, tax paid), plus a terminal flow on "today" equal to the current
+// mark-to-market value of open positions. ฝาก/ถอน and idle cash are deliberately
+// excluded — they're transfers into/out of brokerage cash, not investment performance
+// events, and including them would require the deposit history to fully cover every
+// buy, which imported data often doesn't (see Audit.md H3).
+function xirrFromFlows(flows: { date: string; amount: number }[]): number | null {
+  if (flows.length < 2) return null;
+  if (!flows.some((f) => f.amount > 0) || !flows.some((f) => f.amount < 0)) return null;
+
+  const t0 = isoDate(flows[0].date).getTime();
+  const yearsFrom = (date: string) => (isoDate(date).getTime() - t0) / (365 * 86_400_000);
+  const npv = (rate: number) => flows.reduce((sum, f) => sum + f.amount / (1 + rate) ** yearsFrom(f.date), 0);
+  const dnpv = (rate: number) => flows.reduce((sum, f) => {
+    const t = yearsFrom(f.date);
+    return t === 0 ? sum : sum - (t * f.amount) / (1 + rate) ** (t + 1);
+  }, 0);
+
+  let rate = 0.1;
+  for (let i = 0; i < 100; i += 1) {
+    const derivative = dnpv(rate);
+    if (Math.abs(derivative) < 1e-10) break;
+    const nextRate = rate - npv(rate) / derivative;
+    if (!Number.isFinite(nextRate) || nextRate < -0.999) break;
+    if (Math.abs(nextRate - rate) < 1e-7) { rate = nextRate; break; }
+    rate = nextRate;
+  }
+  // A converged-looking root outside a sane annual-return band almost always means the
+  // buy/sell history doesn't actually reconcile with the terminal value (e.g. holdings
+  // that predate the recorded transactions) rather than a genuine multi-hundred-percent
+  // result — hide the badge in that case instead of showing a number nobody should trust.
+  if (!Number.isFinite(rate) || Math.abs(npv(rate)) > 1 || rate > 3 || rate < -0.9) return null;
+  return rate;
+}
+
+function computeXirr(txs: Transaction[], fx: number, investTHB: number): number | null {
+  const flows = txs
+    .filter((tx) => tx.sym && ['ซื้อ', 'ขาย', 'ปันผล', 'ภาษี'].includes(tx.type))
+    .map((tx) => {
+      const signed = tx.type === 'ซื้อ' || tx.type === 'ภาษี' ? -Math.abs(tx.amount) : Math.abs(tx.amount);
+      return { date: tx.dtISO, amount: toTHB(signed, tx.ccy, fx) };
+    })
+    .concat(investTHB !== 0 ? [{ date: todayISO(), amount: investTHB }] : [])
+    .sort((a, b) => a.date.localeCompare(b.date));
+  return xirrFromFlows(flows);
 }
 
 export function deriveHoldingRows(holdings: Holding[], prices: Record<string, number>, fx: number): HoldingDerived[] {
@@ -514,12 +597,19 @@ export function deriveHoldingRows(holdings: Holding[], prices: Record<string, nu
   });
 }
 
+function unitNameFor(cls: AssetClass): string {
+  return cls === 'gold' ? 'กรัม' : cls === 'fund' ? 'หน่วย' : 'หุ้น';
+}
+
+function formatUnits(shares: number, cls: AssetClass): string {
+  return (shares % 1 === 0 ? f0(shares) : f4(shares)) + ' ' + unitNameFor(cls);
+}
+
 function buildHoldingRow(r: HoldingDerived, i: number, cls: AssetClass, totalTHB: number): HoldingRow {
   const isTop = i === 0 && r.pl > 0;
   const isLoss = r.pl < 0;
   const rank = i + 1;
   const appM = appsMeta[r.app] ?? null;
-  const unitName = cls === 'gold' ? 'กรัม' : cls === 'fund' ? 'หน่วย' : 'หุ้น';
   const avatarIsText = cls === 'stock';
   return {
     sym: r.sym,
@@ -527,7 +617,7 @@ function buildHoldingRow(r: HoldingDerived, i: number, cls: AssetClass, totalTHB
     cls,
     rank,
     rankLabel: rank <= 3 ? ['🥇', '🥈', '🥉'][rank - 1] : String(rank),
-    unitsLine: (r.shares % 1 === 0 ? f0(r.shares) : f4(r.shares)) + ' ' + unitName + ' · ต้นทุนเฉลี่ย ' + moneyP(r.avg, r.ccy),
+    unitsLine: formatUnits(r.shares, cls) + ' · ต้นทุนเฉลี่ย ' + moneyP(r.avg, r.ccy),
     priceLabel: cls === 'fund' ? 'NAV ปัจจุบัน' : 'ราคาปัจจุบัน',
     priceNF: moneyP(r.price, r.ccy),
     divLine: r.div > 0 ? 'ปันผลสุทธิ ' + money(r.div, r.ccy) : '',
@@ -558,25 +648,56 @@ export function derivePortfolio(state: PortfolioState): DerivedPortfolio {
   const investTHB = rows.reduce((a, r) => a + r.valTHB, 0);
   const costTHB = rows.reduce((a, r) => a + r.costTHB, 0);
   const totalTHB = investTHB + cashTHB;
+  const totalDisplayTHB = rows
+    .filter((r) => r.ccy === 'THB')
+    .reduce((sum, r) => sum + r.valTHB, 0)
+    + state.cash
+      .filter((c) => c.ccy === 'THB')
+      .reduce((sum, c) => sum + c.amount, 0);
+  const totalUSD = rows
+    .filter((r) => r.ccy === 'USD')
+    .reduce((sum, r) => sum + r.val, 0)
+    + state.cash
+      .filter((c) => c.ccy === 'USD')
+      .reduce((sum, c) => sum + c.amount, 0);
   const plTHB = investTHB - costTHB;
   const plPct = costTHB > 0 ? (plTHB / costTHB) * 100 : 0;
+  const xirrRate = computeXirr(state.txs, fx, investTHB);
+  const xirrF = xirrRate === null ? null : (xirrRate >= 0 ? '+' : '−') + f2(Math.abs(xirrRate) * 100) + '%';
   const divTotal = rows.reduce((a, r) => a + toTHB(r.div, r.ccy, fx), 0) + state.divClosed;
   const scopedInvestTHB = scopedRows.reduce((a, r) => a + r.valTHB, 0);
   const scopedCostTHB = scopedRows.reduce((a, r) => a + r.costTHB, 0);
   const scopedTotalTHB = scopedInvestTHB + cashTHB;
   const scopedPlTHB = scopedInvestTHB - scopedCostTHB;
   const scopedPlPct = scopedCostTHB > 0 ? (scopedPlTHB / scopedCostTHB) * 100 : 0;
-  const scopeTxs = state.txs.filter((tx) => inScope(tx, state.yearFilter, state.quarterFilter));
+  const scopeTxs = state.txs
+    .filter((tx) => inScope(tx, state.yearFilter, state.quarterFilter))
+    .sort((left, right) => (
+      `${right.dtISO}T${right.time}-${String(right.no).padStart(10, '0')}`
+        .localeCompare(`${left.dtISO}T${left.time}-${String(left.no).padStart(10, '0')}`)
+    ));
   const investedScoped = state.yearFilter === 'ทั้งหมด'
     ? state.investedAll
     : scopeTxs.filter((tx) => tx.type === 'ซื้อ').reduce((sum, tx) => sum + toTHB(tx.amount, tx.ccy, fx), 0);
+  const investedAllTHB = state.txs
+    .filter((tx) => tx.type === 'ซื้อ' && tx.ccy === 'THB')
+    .reduce((sum, tx) => sum + tx.amount, 0);
+  const investedAllUSD = state.txs
+    .filter((tx) => tx.type === 'ซื้อ' && tx.ccy === 'USD')
+    .reduce((sum, tx) => sum + tx.amount, 0);
+  const feeAllTHB = state.txs
+    .filter((tx) => (tx.type === 'ซื้อ' || tx.type === 'ขาย') && tx.ccy === 'THB')
+    .reduce((sum, tx) => sum + tx.fee, 0);
+  const feeAllUSD = state.txs
+    .filter((tx) => (tx.type === 'ซื้อ' || tx.type === 'ขาย') && tx.ccy === 'USD')
+    .reduce((sum, tx) => sum + tx.fee, 0);
   const realizedScoped = state.yearFilter === 'ทั้งหมด'
     ? state.realized + divTotal
     : realizedInScope(state.txs, state.yearFilter, state.quarterFilter, fx);
 
   // class sections
   const classSections: ClassSection[] = (['stock', 'fund', 'gold'] as AssetClass[]).map((cls) => {
-    const list = scopedRows.filter((r) => r.cls === cls).sort((a, b) => b.plPct - a.plPct);
+    const list = scopedRows.filter((r) => r.cls === cls).sort((a, b) => b.valTHB - a.valTHB);
     const val = list.reduce((a, r) => a + r.valTHB, 0);
     const cost = list.reduce((a, r) => a + r.costTHB, 0);
     const p = val - cost;
@@ -638,7 +759,8 @@ export function derivePortfolio(state: PortfolioState): DerivedPortfolio {
 
   // year/quarter scoping happens here; History adds its type filter on top.
   const txRows: TxRowView[] = scopeTxs.map((t: Transaction) => ({
-    no: t.no, dt: t.dt, beYear: txYear(t), quarter: txQuarter(t), type: t.type, sym: t.sym || '—',
+    id: t.id, no: t.no, dt: t.dt, dtISO: t.dtISO, beYear: txYear(t), quarter: txQuarter(t),
+    type: t.type, sym: t.sym || '—', assetName: names[t.sym] || t.sym || '—',
     amountF: money(Math.abs(t.amount), t.ccy),
     priceF: t.price > 0 ? moneyP(t.price, t.ccy) : '—',
     sharesF: t.shares > 0 ? f4(t.shares) : '—',
@@ -655,6 +777,7 @@ export function derivePortfolio(state: PortfolioState): DerivedPortfolio {
     avatarLabel: r.cls === 'stock' ? r.sym : clsMeta[r.cls].icon,
     cur: r.ccy === 'USD' ? '$' : '฿',
     price: state.prices[r.sym] || 0,
+    unitsF: formatUnits(r.shares, r.cls),
   });
   const priceGroupDefs: { cls: AssetClass; filter: (r: Holding) => boolean; title: string; subtitle: string; app: keyof typeof appsMeta; accent: string; source: string }[] = [
     { cls: 'stock', filter: (r) => r.cls === 'stock' && r.ccy === 'USD', title: 'หุ้นสหรัฐฯ', subtitle: '— ซื้อผ่าน Dime! (USD)', app: 'dime', accent: '#2BA8A2', source: 'Yahoo Finance' },
@@ -689,21 +812,30 @@ export function derivePortfolio(state: PortfolioState): DerivedPortfolio {
 
   return {
     fx,
+    xirrF,
     totalTHB,
-    totalTHBF: f0(totalTHB),
-    totalUSDF: f2(totalTHB / fx),
+    totalUSD,
+    totalTHBF: f0(totalDisplayTHB),
+    totalUSDF: f2(totalUSD),
     totalCostF: f0(costTHB),
     plTHB,
     plF: signedTHB(plTHB),
     plPctF: (plPct >= 0 ? '+' : '−') + f2(Math.abs(plPct)) + '%',
     plColor: plTHB >= 0 ? '#27AE60' : '#E74C3C',
-    investedAllF: f0(state.investedAll),
-    investedAllUSDF: f2(state.investedAll / fx),
+    investedAllF: f0(investedAllTHB),
+    investedAllUSD,
+    investedAllUSDF: f2(investedAllUSD),
+    feeAllTHB,
+    feeAllTHBF: f0(feeAllTHB),
+    feeAllUSD,
+    feeAllUSDF: f2(feeAllUSD),
     investedScopedF: f0(investedScoped),
+    realizedScoped,
     realizedScopedF: f0(realizedScoped),
     divTotal,
     divTotalF: f0(divTotal),
     realizedF: f0(state.realized),
+    realizedTotal: state.realized + divTotal,
     realizedTotalF: f0(state.realized + divTotal),
     cashTHB,
     cashTotalF: f0(cashTHB),

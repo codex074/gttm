@@ -23,14 +23,18 @@ export interface CashAccount {
 }
 
 export interface Transaction {
+  id: string;
   no: number;
   dt: string;
   dtISO: string;
+  time: string;
+  cls: AssetClass;
   type: TxType;
   sym: string;
   amount: number;
   price: number;
   shares: number;
+  fee: number;
   cash: number;
   ccy: Currency;
   note: string;
@@ -45,6 +49,8 @@ export interface TxForm {
   sym: string;
   amount: string;
   price: string;
+  shares: string;
+  fee: string;
   note: string;
 }
 

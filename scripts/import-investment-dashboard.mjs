@@ -29,6 +29,12 @@ function parseArgs(argv) {
     input: DEFAULT_INPUT,
     envFile: '.env.local',
     portfolioId: '',
+    // The workbook has no per-row currency column, so every imported row is stamped
+    // with a single currency (default USD, matching the "หุ้นสหรัฐฯ ผ่าน Dime!" sheet
+    // this importer was built for). If a workbook mixes THB rows (Thai stocks, funds,
+    // gold) in, pass --ccy THB per run, or split the import into multiple runs — do
+    // not assume this default is safe for every workbook (see Audit.md H4).
+    ccy: 'USD',
   };
 
   for (let index = 0; index < argv.length; index += 1) {
@@ -37,7 +43,12 @@ function parseArgs(argv) {
     else if (arg === '--input') options.input = argv[++index];
     else if (arg === '--env-file') options.envFile = argv[++index];
     else if (arg === '--portfolio-id') options.portfolioId = argv[++index];
+    else if (arg === '--ccy') options.ccy = argv[++index];
     else throw new Error(`ไม่รู้จัก argument: ${arg}`);
+  }
+
+  if (options.ccy !== 'USD' && options.ccy !== 'THB') {
+    throw new Error(`--ccy ต้องเป็น USD หรือ THB เท่านั้น ได้รับ: ${options.ccy}`);
   }
 
   return options;
@@ -223,7 +234,7 @@ export function validateTransactions(transactions) {
   }
 }
 
-function printSummary(transactions, destination, commit) {
+function printSummary(transactions, destination, commit, ccy) {
   const typeCounts = Object.fromEntries(
     [...VALID_TRANSACTION_TYPES]
       .map((type) => [type, transactions.filter((transaction) => transaction.type === type).length])
@@ -232,6 +243,7 @@ function printSummary(transactions, destination, commit) {
   const summary = {
     mode: commit ? 'commit' : 'dry-run',
     destination,
+    ccyAppliedToEveryRow: ccy,
     transactionCount: transactions.length,
     dateRange: [
       transactions[0].occurred.date,
@@ -244,7 +256,7 @@ function printSummary(transactions, destination, commit) {
   console.log(JSON.stringify(summary, null, 2));
 }
 
-async function commitTransactions({ config, portfolioId, transactions, workbookPath, checksum }) {
+async function commitTransactions({ config, portfolioId, transactions, workbookPath, checksum, ccy }) {
   const app = initializeApp(config);
   const database = getFirestore(app);
   const transactionCollection = collection(database, 'portfolios', portfolioId, 'transactions');
@@ -264,7 +276,7 @@ async function commitTransactions({ config, portfolioId, transactions, workbookP
       price: transaction.price,
       shares: transaction.shares,
       cash: transaction.cashFlow,
-      ccy: 'USD',
+      ccy,
       note: transaction.note,
       dailySequence: transaction.dailySequence,
       sourceFile: basename(workbookPath),
@@ -330,7 +342,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   const checksum = createHash('sha256').update(workbookBytes).digest('hex');
   const transactions = parseTransactions(workbookPath);
   validateTransactions(transactions);
-  printSummary(transactions, destination, options.commit);
+  printSummary(transactions, destination, options.commit, options.ccy);
 
   if (!options.commit) {
     console.log('ยังไม่มีการเขียนข้อมูล ใช้ --commit เมื่อต้องการ import จริง');
@@ -345,6 +357,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
         appId: env.VITE_FIREBASE_APP_ID,
       },
       portfolioId,
+      ccy: options.ccy,
       transactions,
       workbookPath,
       checksum,

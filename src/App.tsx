@@ -24,7 +24,7 @@ export default function App() {
     setTab, setFilter, setYearFilter, setQuarterFilter,
     setFormField, setFormCls, clearForm, amtMinus, amtPlus,
     setPrice, setHistoricalPrice, setCashAmount,
-    save,
+    save, updateTransaction, deleteTransaction,
     showToast, toastMsg, toastKind,
     confettiPieces,
   } = usePortfolioState(user?.email ?? null);
@@ -106,7 +106,16 @@ export default function App() {
             save={save}
           />
         )}
-        {!isLoading && state.tab === 'log' && <HistoryScreen d={derived} filter={state.filter} setFilter={setFilter} />}
+        {!isLoading && state.tab === 'log' && (
+          <HistoryScreen
+            d={derived}
+            transactions={state.txs}
+            filter={state.filter}
+            setFilter={setFilter}
+            updateTransaction={updateTransaction}
+            deleteTransaction={deleteTransaction}
+          />
+        )}
         {!isLoading && state.tab === 'prices' && (
           <PricesScreen
             d={derived}

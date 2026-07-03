@@ -60,6 +60,7 @@ export function PricesScreen({
   setCashAmount,
 }: PricesScreenProps) {
   const [historyMonth, setHistoryMonth] = useState(previousMonthISO);
+  const [isHistoryVisible, setIsHistoryVisible] = useState(false);
   const currentPriceRows = d.priceGroups.flatMap((group) => group.rows);
   const currentSymbols = new Set(currentPriceRows.map((row) => row.sym));
   const historicalRows: PriceRowView[] = [
@@ -73,6 +74,7 @@ export function PricesScreen({
         avatarLabel: row.sym,
         cur: '$',
         price: 0,
+        unitsF: '',
       })),
   ];
 
@@ -156,24 +158,45 @@ export function PricesScreen({
               ใช้สร้างกราฟมูลค่าพอร์ตย้อนหลัง · ราคา USD จะแปลงด้วย FX ปัจจุบัน · เว้นว่างได้
             </div>
           </div>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginLeft: 'auto', fontSize: 12, color: '#5A7D7A' }}>
-            เดือน
-            <input
-              type="month"
-              className="input-focus"
-              max={currentMonthISO()}
-              value={historyMonth}
-              onChange={(event) => setHistoryMonth(event.target.value)}
-              style={{ ...priceInputStyle, width: 160, textAlign: 'left' }}
-            />
-          </label>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginLeft: 'auto' }}>
+            {isHistoryVisible && (
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: '#5A7D7A' }}>
+                เดือน
+                <input
+                  type="month"
+                  className="input-focus"
+                  max={currentMonthISO()}
+                  value={historyMonth}
+                  onChange={(event) => setHistoryMonth(event.target.value)}
+                  style={{ ...priceInputStyle, width: 160, textAlign: 'left' }}
+                />
+              </label>
+            )}
+            <button
+              type="button"
+              className="press95"
+              onClick={() => setIsHistoryVisible((v) => !v)}
+              style={{
+                padding: '6px 14px',
+                border: '1px solid rgba(43,168,162,.3)',
+                borderRadius: 999,
+                background: isHistoryVisible ? '#E8F6F5' : '#fff',
+                color: '#1E8C86',
+                cursor: 'pointer',
+                font: '600 12px Mitr,sans-serif',
+              }}
+            >
+              {isHistoryVisible ? 'ซ่อน' : 'แสดง'}
+            </button>
+          </div>
         </div>
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit,minmax(230px,1fr))',
-          gap: 10,
-          marginTop: 14,
-        }}>
+        {isHistoryVisible && (
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit,minmax(230px,1fr))',
+            gap: 10,
+            marginTop: 14,
+          }}>
           {historicalRows.map((row) => {
             const avatar = priceAvatarFallback(row);
             return (
@@ -222,6 +245,7 @@ export function PricesScreen({
             );
           })}
         </div>
+        )}
       </div>
 
       {d.priceGroups.map((pg) => (
@@ -253,6 +277,7 @@ export function PricesScreen({
                     <div style={{ flex: 1, minWidth: 150 }}>
                       <div style={{ font: '600 14.5px Mitr,sans-serif' }}>{r.sym}</div>
                       <div style={{ fontSize: 12, color: '#8AA8A5' }}>{r.name}</div>
+                      <div style={{ fontSize: 11.5, color: '#5A7D7A', marginTop: 2 }}>ถืออยู่ {r.unitsF}</div>
                     </div>
                     <div style={{ fontSize: 12, color: '#8AA8A5' }}>{pg.source} · {todayF}</div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
