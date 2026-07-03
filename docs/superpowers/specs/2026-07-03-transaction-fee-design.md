@@ -32,23 +32,38 @@ keep loading normally.
 
 ## What the fee affects
 
-Decided explicitly to avoid the ambiguity that caused the shares bug:
+Revised after further discussion — realized P&L on a sell now nets out the
+fee, so it matches cash actually received:
 
-- **Cash flow (`tx.cash`)** — yes. Buying now debits `amount + fee`; selling
-  credits `amount − fee`. This is the only formula change:
+- **Cash flow (`tx.cash`)** — yes. Buying debits `amount + fee`; selling
+  credits `amount − fee`:
   - ซื้อ: `cash = -(Math.abs(amount) + fee)`
   - ขาย: `cash = Math.abs(amount) - fee`
   - All other transaction types unchanged (fee is always `0` there).
 - **Average cost basis (`holding.avg`) and `investedAll`** — no. Both stay
   computed from `amount` alone, exactly as today. A stock's cost basis is the
-  price paid for the shares, not the brokerage's cut.
-- **Realized P&L (`realized`)** — no. Sell P&L stays `amount − sold × avg`,
-  unchanged. (This means realized P&L and the cash actually received now
-  diverge by the fee amount on a sell — an explicit, accepted trade-off, not
-  an oversight.)
+  price paid for the shares, not the brokerage's cut. This only applies on
+  the buy side, so it's unaffected by the realized-P&L change below.
+- **Realized P&L (`realized`)** — **yes, now net of fee.** Selling nets the
+  fee out of the recognized gain/loss: `realized += (amount − fee) − sold ×
+  avg` (previously this session's plan had `amount − sold × avg` with no fee
+  deduction — the user corrected that). For the fallback case where no
+  matching holding is found (selling a position not tracked as a holding),
+  the same netting applies: `realized += (amount − fee)` instead of just
+  `amount`. Example: sell for 100, cost basis 90, fee 1 → realized = 9, not
+  10 — matches the fee-adjusted cash of 99 actually received.
 - **`src/utils/transactions.ts` (the full-replay reducer used by edit/delete)**
-  — no changes needed. It never reads or recomputes `tx.cash`; that field is
-  set once at save/update time and stored as-is on the transaction record.
+  and **`scripts/recompute-portfolio-aggregates.mjs`** (the standalone
+  aggregate-rebuild script) both independently recompute `realized` from
+  transaction history the same way `save()` does, so both need the identical
+  fee-netting change to stay consistent with live entries. Neither touches
+  `tx.cash` itself (that's set once at save/update time), so no change is
+  needed there.
+- **`src/utils/derive.ts`'s `realizedInScope`** (used for year/quarter-scoped
+  realized totals on the Dashboard) also recomputes P&L from transaction
+  history independently and needs the same fee-netting change, or a
+  year/quarter-scoped sell would show a different (unadjusted) number than
+  the all-time total.
 
 ## Where it changes
 
@@ -57,10 +72,20 @@ Decided explicitly to avoid the ambiguity that caused the shares bug:
 - **`src/hooks/usePortfolioState.ts`**:
   - `normalizeTransaction`: default `fee` to `0`.
   - `save()`: parse `F.fee`, apply the cash formula above (only when
-    `F.type` is ซื้อ/ขาย), store `fee` on the new `Transaction`, reset
-    `fee: ''` in the post-save form clear (same spot `shares` was reset).
-  - `updateTransaction()`: same formula change, same parsing.
+    `F.type` is ซื้อ/ขาย), apply the fee-netted realized formula on the ขาย
+    branch (both the matched-holding and no-holding-found cases), store `fee`
+    on the new `Transaction`, reset `fee: ''` in the post-save form clear
+    (same spot `shares` was reset).
+  - `updateTransaction()`: same cash and realized-recognition note — but
+    note `updateTransaction` itself doesn't recompute `realized` directly;
+    it delegates to `rebuildPortfolioAfterTransactionChange` (see below), so
+    the fee only needs parsing + storing on the updated `Transaction` here.
   - `clearForm()`: reset `fee: ''` alongside the other fields.
+- **`src/utils/transactions.ts`**: `applyTransaction`'s ขาย branch gets the
+  same fee-netted realized formula as `save()`, in both the matched-holding
+  and no-holding-found cases.
+- **`scripts/recompute-portfolio-aggregates.mjs`**: its `applyTransaction`
+  (a hand-mirrored copy of the same reducer) gets the identical change.
 - **`src/screens/AddTransactionScreen.tsx`**: new optional "ค่าธรรมเนียม
   (คอมมิชชั่น+VAT)" input, rendered only when `F.type` is ซื้อ or ขาย
   (alongside the existing price/shares inputs), blank = 0. Preview strip
@@ -69,7 +94,10 @@ Decided explicitly to avoid the ambiguity that caused the shares bug:
 - **`src/components/EditTransactionDialog.tsx`**: same input, prefilled from
   `transaction.fee` (or blank when `0`), shown only when `form.type` is
   ซื้อ/ขาย.
-- **`src/utils/derive.ts`**: new cumulative fee totals in `DerivedPortfolio`,
+- **`src/utils/derive.ts`**: `realizedInScope`'s ขาย branch gets the same
+  fee-netted formula (both matched-holding and no-holding-found cases), so
+  scoped realized totals match the all-time figure's method. Also, new
+  cumulative fee totals in `DerivedPortfolio`,
   computed once across all `state.txs` (not year/quarter-scoped, mirroring
   "สะสมทั้งหมด" totals like `investedAllF`) and split by native currency the
   same way the total-value/invested cards already are:
@@ -102,14 +130,18 @@ Decided explicitly to avoid the ambiguity that caused the shares bug:
 - Not adding a fee column to `HistoryScreen`'s transaction table — the ask
   was for Dashboard visibility, not a new table column. Can be added later
   if wanted.
-- Not touching realized P&L or cost-basis math, per the explicit decision
-  above.
+- Not touching cost-basis math (`holding.avg`, `investedAll`) — only cash
+  flow and realized P&L are fee-aware, per the explicit decision above.
 
 ## Testing
 
 No test suite in this repo. Verify manually via `npm run dev`: add a buy
 with a fee and confirm the preview's cash figure and the saved transaction's
 `cashF` in History both reflect `amount + fee`; add a sell with a fee and
-confirm `cash = amount - fee` while the realized P&L card is unaffected;
-confirm the new Dashboard fee card shows `฿0` (no $ line) before any fees are
-recorded, then updates once a fee is entered.
+confirm `cash = amount - fee` *and* that the realized-P&L figure (both the
+all-time Dashboard card and a year/quarter-scoped view) is `amount - fee -
+sold*avg`, not `amount - sold*avg`; edit that same sell transaction via the
+dialog and confirm the rebuilt realized total (via
+`rebuildPortfolioAfterTransactionChange`) still matches; confirm the new
+Dashboard fee card shows `฿0` (no $ line) before any fees are recorded, then
+updates once a fee is entered.
