@@ -83,6 +83,11 @@ export function DashboardScreen({ d, yearFilter, quarterFilter }: DashboardScree
             </div>
           )}
         </div>
+        <div style={{ background: '#fff', borderRadius: 16, borderLeft: '6px solid #FFD23F', boxShadow: '0 4px 16px rgba(255,210,63,.18)', padding: '16px 18px' }}>
+          <div style={{ fontSize: 13, color: '#5A7D7A', fontWeight: 600 }}>🏦 ยอดซื้อกองทุนลดหย่อนภาษี</div>
+          <div style={{ font: '700 28px Mitr,sans-serif', color: '#8A6D00', marginTop: 4 }}>฿{d.taxSavingFundTotalF}</div>
+          <div style={{ fontSize: 13, color: '#5A7D7A', marginTop: 2 }}>{hasYear ? `SSF/ThaiESG · ${scopeCaption}` : 'SSF/ThaiESG สะสมทั้งหมด'}</div>
+        </div>
       </div>
 
       <div style={{ background: '#fff', borderRadius: 16, boxShadow: '0 4px 20px rgba(43,168,162,.10)', padding: '18px 20px', marginTop: 16 }}>

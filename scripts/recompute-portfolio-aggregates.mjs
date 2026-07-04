@@ -1,18 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { deleteApp, initializeApp } from 'firebase/app';
-import {
-  collection,
-  doc,
-  getDoc,
-  getDocs,
-  getFirestore,
-  orderBy,
-  query,
-  serverTimestamp,
-  terminate,
-  updateDoc,
-} from 'firebase/firestore';
+import { cert, initializeApp } from 'firebase-admin/app';
+import { FieldValue, getFirestore } from 'firebase-admin/firestore';
+
+const DEFAULT_SERVICE_ACCOUNT = 'serviceAccountKey.json';
 
 // Replays every transaction in portfolios/{id}/transactions through the same reducer
 // logic src/utils/transactions.ts uses for interactive entries, then writes the
@@ -29,11 +20,12 @@ import {
 //  - --commit always prints a diff against the currently-stored doc first.
 
 function parseArgs(argv) {
-  const options = { commit: false, envFile: '.env.local' };
+  const options = { commit: false, envFile: '.env.local', serviceAccount: DEFAULT_SERVICE_ACCOUNT };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === '--commit') options.commit = true;
     else if (arg === '--env-file') options.envFile = argv[++index];
+    else if (arg === '--service-account') options.serviceAccount = argv[++index];
     else throw new Error(`ไม่รู้จัก argument: ${arg}`);
   }
   return options;
@@ -193,32 +185,15 @@ function printSummary(acc, diff, commit) {
 const options = parseArgs(process.argv.slice(2));
 const envPath = resolve(options.envFile);
 const env = { ...parseEnvFile(envPath), ...process.env };
-const requiredEnvKeys = [
-  'VITE_FIREBASE_API_KEY',
-  'VITE_FIREBASE_AUTH_DOMAIN',
-  'VITE_FIREBASE_PROJECT_ID',
-  'VITE_FIREBASE_APP_ID',
-];
-const missingEnvKeys = requiredEnvKeys.filter((key) => !env[key]);
-if (missingEnvKeys.length > 0) {
-  throw new Error(`ขาดค่า Firebase ใน ${options.envFile}: ${missingEnvKeys.join(', ')}`);
-}
-
 const portfolioId = env.VITE_FIREBASE_PORTFOLIO_ID || 'default';
-const config = {
-  apiKey: env.VITE_FIREBASE_API_KEY,
-  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: env.VITE_FIREBASE_PROJECT_ID,
-  storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID,
-  appId: env.VITE_FIREBASE_APP_ID,
-};
+const serviceAccountPath = resolve(options.serviceAccount);
+const serviceAccount = JSON.parse(readFileSync(serviceAccountPath, 'utf8'));
 
-const app = initializeApp(config);
+const app = initializeApp({ credential: cert(serviceAccount) });
 const database = getFirestore(app);
-const portfolioRef = doc(database, 'portfolios', portfolioId);
-const portfolioSnap = await getDoc(portfolioRef);
-if (!portfolioSnap.exists()) {
+const portfolioRef = database.collection('portfolios').doc(portfolioId);
+const portfolioSnap = await portfolioRef.get();
+if (!portfolioSnap.exists) {
   throw new Error(`ไม่พบเอกสาร portfolios/${portfolioId}`);
 }
 const priorData = portfolioSnap.data();
@@ -227,11 +202,7 @@ if (typeof fx !== 'number') {
   throw new Error('เอกสารพอร์ตไม่มีค่า fx ที่ใช้แปลงสกุลเงิน');
 }
 
-const transactionsQuery = query(
-  collection(database, 'portfolios', portfolioId, 'transactions'),
-  orderBy('occurredAt', 'asc'),
-);
-const transactionsSnap = await getDocs(transactionsQuery);
+const transactionsSnap = await portfolioRef.collection('transactions').orderBy('occurredAt', 'asc').get();
 if (transactionsSnap.empty) {
   throw new Error(`ไม่พบธุรกรรมใน portfolios/${portfolioId}/transactions`);
 }
@@ -256,17 +227,14 @@ const diff = buildDiff(priorData, acc);
 printSummary(acc, diff, options.commit);
 
 if (options.commit) {
-  await updateDoc(portfolioRef, {
+  await portfolioRef.update({
     holdings: acc.holdings,
     prices: acc.prices,
     closed: acc.closed,
     investedAll: acc.investedAll,
     realized: acc.realized,
     divClosed: acc.divClosed,
-    updatedAt: serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp(),
   });
   console.log('เขียนยอดสรุปพอร์ตทับเอกสารหลักสำเร็จ');
 }
-
-await terminate(database);
-await deleteApp(app);

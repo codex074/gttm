@@ -24,7 +24,27 @@ export const names: Record<string, string> = {
   PTT: 'ปตท. (SET)', CPALL: 'ซีพี ออลล์ (SET)',
   'K-CHANGE-A(A)': 'กองทุนหุ้น Climate Change', 'KFGBRAND-A': 'กองทุนหุ้นแบรนด์ระดับโลก',
   'GOLD96.5': 'ออมทองคำแท่ง 96.5% (กรัม)',
+  'ONE-UGG-RA': 'กองทุนหุ้นโกลบอลโกรท (วรรณ)', 'K-CHINA-A(D)': 'กองทุนหุ้นจีน (เค)',
+  'K-EUSMALL': 'กองทุนหุ้นยุโรปขนาดเล็ก (เค)', 'KT-Ashares-A': 'กองทุนหุ้นจีน A-Shares (เคแทม)',
+  'K-USA-A(A)': 'กองทุนหุ้นสหรัฐฯ (เค)', 'K-VIETNAM': 'กองทุนหุ้นเวียดนาม (เค)',
+  'P-CGREEN': 'กองทุนหุ้นกรีน/พลังงานสะอาด (ภัทร)', 'SCBKEQTG': 'กองทุนหุ้นเกาหลี (ไทยพาณิชย์)',
+  'SCBNK225': 'กองทุนดัชนีนิกเกอิ 225 (ไทยพาณิชย์)', 'SCBNEXT(A)': 'กองทุนหุ้นเทคโนโลยี Next Gen (ไทยพาณิชย์)',
+  'TISCOHD-A': 'กองทุนหุ้นปันผลสูง (ทิสโก้)', 'K-CASH-A': 'กองทุนตลาดเงิน (เค)',
+  'ES-GQG': 'กองทุนหุ้นคุณภาพทั่วโลก (อีสท์สปริง)', 'ASP-EVOCHINA': 'กองทุนหุ้นจีน (แอสเซทพลัส)',
+  'PRINCIPAL VNEQ-A': 'กองทุนหุ้นเวียดนาม (พรินซิเพิล)',
+  KFGGSSF: 'กองทุนหุ้นโกลบอลโกรท เพื่อการออม SSF (กรุงศรี)', 'K-USA-SSF': 'กองทุนหุ้นสหรัฐฯ เพื่อการออม SSF (เค)',
+  'K-CHINA-SSF': 'กองทุนหุ้นจีน เพื่อการออม SSF (เค)', 'K-CHANGE-SSF': 'กองทุนหุ้น Climate Change เพื่อการออม SSF (เค)',
+  'KTAG-ThaiESG': 'กองทุนหุ้นไทย ESG (เคแทม)', 'TDSThaiESG-A': 'กองทุนหุ้นไทย ESG',
+  'KTAG70/30-ThaiESG': 'กองทุนผสมหุ้น/ตราสารหนี้ 70/30 ไทย ESG (เคแทม)',
 };
+
+// Whether a fund carries a personal-income-tax deduction limit (SSF/ThaiESG) is a
+// property of the ticker, not the individual trade — classification lives here as a
+// static lookup rather than a per-transaction field (see fund-transactions-import spec).
+export const taxSavingFundSymbols: ReadonlySet<string> = new Set([
+  'KFGGSSF', 'K-USA-SSF', 'K-CHINA-SSF', 'K-CHANGE-SSF',
+  'KTAG-ThaiESG', 'TDSThaiESG-A', 'KTAG70/30-ThaiESG',
+]);
 
 function makeTx(
   no: number, dt: string, dtISO: string, type: TxType, sym: string, amount: number, price: number, ccy: Currency, note: string

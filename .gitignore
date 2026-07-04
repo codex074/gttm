@@ -5,3 +5,5 @@ dist
 *.tsbuildinfo
 .firebase
 public/Dime_Investment_Dashboard.xlsx
+public/Dime_Fund_Transactions.xlsx
+serviceAccountKey.json

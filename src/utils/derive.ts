@@ -1,4 +1,4 @@
-import { appsMeta, clsMeta, names } from '../data/seed';
+import { appsMeta, clsMeta, names, taxSavingFundSymbols } from '../data/seed';
 import type { AppMeta, AssetClass, CashAccount, Holding, PortfolioState, Transaction } from '../types';
 import { f0, f2, f4, moneyP, money, signedNative, signedTHB, toTHB, todayISO } from './format';
 import { resolveSell, sortTransactionsChronological } from './transactions';
@@ -180,6 +180,8 @@ export interface DerivedPortfolio {
   feeAllTHBF: string;
   feeAllUSD: number;
   feeAllUSDF: string;
+  taxSavingFundTotal: number;
+  taxSavingFundTotalF: string;
   investedScopedF: string;
   realizedScoped: number;
   realizedScopedF: string;
@@ -694,6 +696,9 @@ export function derivePortfolio(state: PortfolioState): DerivedPortfolio {
   const realizedScoped = state.yearFilter === 'ทั้งหมด'
     ? state.realized + divTotal
     : realizedInScope(state.txs, state.yearFilter, state.quarterFilter, fx);
+  const taxSavingFundTotal = scopeTxs
+    .filter((tx) => tx.type === 'ซื้อ' && taxSavingFundSymbols.has(tx.sym))
+    .reduce((sum, tx) => sum + toTHB(tx.amount, tx.ccy, fx), 0);
 
   // class sections
   const classSections: ClassSection[] = (['stock', 'fund', 'gold'] as AssetClass[]).map((cls) => {
@@ -829,6 +834,8 @@ export function derivePortfolio(state: PortfolioState): DerivedPortfolio {
     feeAllTHBF: f0(feeAllTHB),
     feeAllUSD,
     feeAllUSDF: f2(feeAllUSD),
+    taxSavingFundTotal,
+    taxSavingFundTotalF: f0(taxSavingFundTotal),
     investedScopedF: f0(investedScoped),
     realizedScoped,
     realizedScopedF: f0(realizedScoped),
