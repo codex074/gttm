@@ -1,0 +1,46 @@
+Not applied automatically — this project doesn't own the shared Caddy
+instance. Per VPS-INFRA.md's "Ingress" section, pharmshift-caddy is the only
+thing bound to 80/443 on the VPS, so a second project adds a site block to
+the EXISTING Caddyfile (rsynced from the pharmshift repo, not git-cloned —
+see VPS-INFRA.md) rather than running its own.
+
+Steps on the VPS (not done by this repo):
+
+1. Connect dime-app, dime-rest, and dime-gotrue to pharmshift-caddy's
+   network so it can reach them by container name:
+     docker network connect deploy_default dime-app
+     docker network connect deploy_default dime-rest
+     docker network connect deploy_default dime-gotrue
+
+2. Append this block to pharmshift's deploy/Caddyfile (replace __DOMAIN__
+   with the chosen subdomain — see the migration plan's open question #1):
+
+__DOMAIN__ {
+	encode gzip
+
+	# PostgREST — supabase-js's default REST path.
+	handle /rest/v1/* {
+		uri strip_prefix /rest/v1
+		reverse_proxy dime-rest:3000
+	}
+
+	# GoTrue — supabase-js's default Auth path (also matches the Google
+	# OAuth redirect URI registered in the Google Cloud console:
+	# https://__DOMAIN__/auth/v1/callback).
+	handle /auth/v1/* {
+		uri strip_prefix /auth/v1
+		reverse_proxy dime-gotrue:9999
+	}
+
+	handle {
+		reverse_proxy dime-app:80
+	}
+}
+
+3. Reload pharmshift-caddy (`docker exec pharmshift-caddy caddy reload
+   --config /etc/caddy/Caddyfile`) — do not restart it, that would drop
+   other projects' active connections.
+
+4. Add the DNS record for __DOMAIN__ in Cloudflare, proxied (orange cloud)
+   — see VPS-INFRA.md's "Hospital PC TLS trust" section for why proxying
+   (not just an A record) is what makes the cert trusted everywhere.

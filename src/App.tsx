@@ -12,12 +12,16 @@ import { HistoryScreen } from './screens/HistoryScreen';
 import { HoldingsScreen } from './screens/HoldingsScreen';
 import { PricesScreen } from './screens/PricesScreen';
 import { SignInScreen } from './screens/SignInScreen';
-import { isFirebaseConfigured } from './services/firebase';
+import { isSupabaseConfigured } from './services/supabase';
 import { f2, thDate, todayISO } from './utils/format';
 import { availableYears, derivePortfolio } from './utils/derive';
 
 export default function App() {
-  const { user, authLoading, authError, signIn, signOut } = useAuth();
+  const {
+    user, authLoading, authError, awaitingEmailConfirmation,
+    signInWithGoogle, signUpWithEmail, signInWithEmail, signOut,
+    dismissEmailConfirmation,
+  } = useAuth();
   const {
     state, isLoading, persistenceError,
     fxMeta, fxLoading, fxError, refreshFx,
@@ -36,7 +40,7 @@ export default function App() {
   const fxReferenceF = fxMeta ? thDate(fxMeta.referenceDate) : '';
   const showPeriodFilter = state.tab === 'dashboard' || state.tab === 'holdings' || state.tab === 'log';
 
-  if (isFirebaseConfigured && authLoading) {
+  if (isSupabaseConfigured && authLoading) {
     return (
       <div style={{
         minHeight: '100dvh',
@@ -50,8 +54,17 @@ export default function App() {
     );
   }
 
-  if (isFirebaseConfigured && !user) {
-    return <SignInScreen error={authError} signIn={signIn} />;
+  if (isSupabaseConfigured && !user) {
+    return (
+      <SignInScreen
+        error={authError}
+        awaitingEmailConfirmation={awaitingEmailConfirmation}
+        signInWithGoogle={signInWithGoogle}
+        signUpWithEmail={signUpWithEmail}
+        signInWithEmail={signInWithEmail}
+        dismissEmailConfirmation={dismissEmailConfirmation}
+      />
+    );
   }
 
   return (
@@ -61,8 +74,8 @@ export default function App() {
         fxReferenceF={fxReferenceF}
         fxLoading={fxLoading}
         todayF={todayF}
-        user={isFirebaseConfigured ? user : null}
-        signOut={isFirebaseConfigured ? signOut : undefined}
+        user={isSupabaseConfigured ? user : null}
+        signOut={isSupabaseConfigured ? signOut : undefined}
       />
       <TabNav tab={state.tab} setTab={setTab} />
       {!isLoading && showPeriodFilter && (

@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import type { User } from 'firebase/auth';
+import type { AuthUser } from '../types';
 
 const fanCardBase: CSSProperties = {
   position: 'absolute',
@@ -16,7 +16,7 @@ interface HeaderProps {
   fxReferenceF: string;
   fxLoading: boolean;
   todayF: string;
-  user?: User | null;
+  user?: AuthUser | null;
   signOut?: () => Promise<void>;
 }
 

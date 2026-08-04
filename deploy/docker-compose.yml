@@ -1,0 +1,201 @@
+# Dime Port Dashboard self-hosted stack — static SPA + trimmed self-hosted
+# Supabase (Postgres + PostgREST + GoTrue) + admin-notify webhook receiver.
+#
+# Matches docs/superpowers/specs/2026-08-04-hostinger-vps-migration-plan.md
+# Phase 0/1/2/6. Deliberately NOT the full official supabase/docker compose
+# file — Realtime, Kong, Storage, ImgProxy, and Studio are all dropped:
+#   - Kong: Caddy already reverse-proxies by container name; a second API
+#     gateway in front of two containers is redundant (see VPS-INFRA.md
+#     "Ingress" — one Caddy owns 80/443 on this box already).
+#   - Realtime: local writes already update UI state synchronously via
+#     recomputePortfolio() before any network round-trip; the old Firestore
+#     snapshot listeners only mattered for a second concurrent client. Add
+#     back later if cross-tab/cross-device live sync turns out to matter.
+#   - Storage/ImgProxy: unused, no file uploads go through Supabase Storage.
+#   - Studio: pharmshift already has the SSH-tunnel Studio pattern; add here
+#     later the same way if wanted (bind 127.0.0.1 only, no public exposure).
+#
+# This is a SEPARATE project from pharmshift's stack — own containers
+# (`dime-*` prefix), own Postgres instance, own internal docker network.
+# Per VPS-INFRA.md's naming convention, do not reuse pharmshift's
+# `deploy_default` network for these internal services.
+#
+# Requires a `.env` file here — copy `.env.example` and fill in real values
+# (see generate-keys.mjs for JWT_SECRET/ANON_KEY/SERVICE_ROLE_KEY).
+
+services:
+  db:
+    container_name: dime-db
+    image: supabase/postgres:17.6.1.136
+    restart: unless-stopped
+    volumes:
+      - ./db-init/01-roles.sql:/docker-entrypoint-initdb.d/init-scripts/01-roles.sql:ro
+      - ./db-init/02-jwt.sql:/docker-entrypoint-initdb.d/init-scripts/02-jwt.sql:ro
+      - ./db-init/03-webhook-secret.sql:/docker-entrypoint-initdb.d/init-scripts/03-webhook-secret.sql:ro
+      # Single-file mounts, NOT a directory mount over migrations/ — that
+      # directory already ships the image's own bundled migrations (the
+      # ones that create the `auth`/`extensions` schemas and the
+      # auth.jwt()/auth.uid() helpers our RLS policies below depend on). A
+      # directory bind mount would replace that content instead of adding
+      # to it. `zzz-` sorts after the image's own (lower-prefixed) files so
+      # this runs last, once those helpers already exist.
+      - ./schema/zzz-portfolios-transactions.sql:/docker-entrypoint-initdb.d/migrations/zzz-portfolios-transactions.sql:ro
+      # Named volume, NOT a container layer — `docker compose down` must
+      # never take portfolio/transaction data with it.
+      - db-data:/var/lib/postgresql/data
+      - db-config:/etc/postgresql-custom
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-h", "localhost"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    environment:
+      POSTGRES_HOST: /var/run/postgresql
+      POSTGRES_USER: supabase_admin
+      PGPORT: ${POSTGRES_PORT}
+      POSTGRES_PORT: ${POSTGRES_PORT}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB}
+      POSTGRES_DB: ${POSTGRES_DB}
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_EXP: ${JWT_EXPIRY}
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET}
+    command:
+      [
+        "postgres",
+        "-c", "config_file=/etc/postgresql/postgresql.conf",
+        "-c", "log_min_messages=fatal"
+      ]
+
+  rest:
+    container_name: dime-rest
+    image: postgrest/postgrest:v14.12
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "postgrest", "--ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 3
+    environment:
+      PGRST_DB_URI: postgres://authenticator:${POSTGRES_PASSWORD}@db:${POSTGRES_PORT}/${POSTGRES_DB}
+      PGRST_DB_SCHEMAS: public
+      PGRST_DB_ANON_ROLE: anon
+      PGRST_DB_USE_LEGACY_GUCS: "false"
+      PGRST_ADMIN_SERVER_PORT: 3001
+      PGRST_ADMIN_SERVER_HOST: localhost
+      PGRST_JWT_SECRET: ${JWT_SECRET}
+      PGRST_APP_SETTINGS_JWT_SECRET: ${JWT_SECRET}
+      PGRST_APP_SETTINGS_JWT_EXP: ${JWT_EXPIRY}
+    command: ["postgrest"]
+
+  auth:
+    # GoTrue — new to this VPS. pharmshift's stack (the only proven reference
+    # on this box) uses custom JWT auth in-app and never runs GoTrue, so this
+    # container has no already-working precedent here. Verify it end-to-end
+    # (Google OAuth + email/password + the signup webhook) before relying on
+    # it in production — see Phase 2 in the migration plan doc.
+    container_name: dime-gotrue
+    image: supabase/gotrue:v2.193.1
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:9999/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    environment:
+      GOTRUE_API_HOST: 0.0.0.0
+      GOTRUE_API_PORT: 9999
+      # GoTrue is reverse-proxied under a /auth/v1 path prefix (see
+      # ../caddy-site-block.txt) — this is what it uses to build the URLs
+      # embedded in confirmation/reset emails and the OAuth handshake.
+      # Without it (or with the bare domain instead), those links 404.
+      GOTRUE_API_EXTERNAL_URL: https://${DOMAIN}/auth/v1
+      GOTRUE_SITE_URL: https://${DOMAIN}
+      GOTRUE_URI_ALLOW_LIST: https://${DOMAIN}/*
+      GOTRUE_DISABLE_SIGNUP: "false"
+
+      GOTRUE_DB_DRIVER: postgres
+      DATABASE_URL: postgres://supabase_auth_admin:${POSTGRES_PASSWORD}@db:${POSTGRES_PORT}/${POSTGRES_DB}
+
+      GOTRUE_JWT_SECRET: ${JWT_SECRET}
+      GOTRUE_JWT_EXP: ${JWT_EXPIRY}
+      GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
+      GOTRUE_JWT_ADMIN_ROLES: service_role
+      GOTRUE_JWT_AUD: authenticated
+
+      # Email/password signup — see the migration plan's "Admin signup
+      # notification" section for why SMTP is mandatory here (GoTrue can't
+      # send confirmation/reset emails without it, and the same credentials
+      # back the admin-notify webhook below).
+      GOTRUE_MAILER_AUTOCONFIRM: "false"
+      GOTRUE_SMTP_HOST: ${SMTP_HOST}
+      GOTRUE_SMTP_PORT: ${SMTP_PORT}
+      GOTRUE_SMTP_USER: ${SMTP_USER}
+      GOTRUE_SMTP_PASS: ${SMTP_PASS}
+      GOTRUE_SMTP_SENDER_NAME: ${SMTP_SENDER_NAME:-Dime Port Dashboard}
+      GOTRUE_SMTP_ADMIN_EMAIL: ${ADMIN_EMAIL}
+
+      # Google OAuth — client id/secret from the Google Cloud console step
+      # in the migration plan's "Identity key" section. Redirect URI to
+      # register there: https://${DOMAIN}/auth/v1/callback
+      GOTRUE_EXTERNAL_GOOGLE_ENABLED: "true"
+      GOTRUE_EXTERNAL_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
+      GOTRUE_EXTERNAL_GOOGLE_SECRET: ${GOOGLE_CLIENT_SECRET}
+      GOTRUE_EXTERNAL_GOOGLE_REDIRECT_URI: https://${DOMAIN}/auth/v1/callback
+
+      # No GOTRUE_WEBHOOK_* here on purpose — that's the legacy pre-rename
+      # (supabase/gotrue, not @supabase/auth) webhook mechanism, and search
+      # turned up evidence it may be silently ignored by newer images with
+      # no error at all (see notify/README below). The admin-signup
+      # notification instead uses a Postgres trigger on `auth.users`
+      # (deploy/schema/002-signup-webhook-trigger.sql, applied manually
+      # after GoTrue's first boot — see deploy/README.md), which fires
+      # regardless of GoTrue's webhook config format since GoTrue has to
+      # write that row for every signup either way.
+
+  notify:
+    # Tiny internal-only HTTP receiver — turns the `auth.users` insert
+    # trigger's HTTP call (deploy/schema/002-signup-webhook-trigger.sql,
+    # via pg_net) into an email to ADMIN_EMAIL for every new signup. Not
+    # reachable from Caddy/the internet; only `db` calls it, over this
+    # project's own docker network. See migration plan Phase 2.
+    container_name: dime-notify
+    build:
+      context: ./notify
+    restart: unless-stopped
+    environment:
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET}
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      SMTP_HOST: ${SMTP_HOST}
+      SMTP_PORT: ${SMTP_PORT}
+      SMTP_USER: ${SMTP_USER}
+      SMTP_PASS: ${SMTP_PASS}
+
+  app:
+    # Static build of the SPA, served by an internal Caddy that only handles
+    # the SPA fallback + cache headers (see app/Caddyfile) — the shared
+    # pharmshift Caddy instance still owns TLS/80/443 and reverse-proxies to
+    # this container by name (see ../caddy-site-block.txt).
+    #
+    # No build.args yet — Vite bakes VITE_* in at build time, so until
+    # Phase 3 (rewiring usePortfolioState.ts/useAuth.ts off Firebase) lands,
+    # this image builds with isFirebaseConfigured === false and serves seed
+    # data only. That's fine for a Phase 0/6 smoke test of the container/
+    # Caddy plumbing; add args: { VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY }
+    # here once Phase 3 ships.
+    container_name: dime-app
+    build:
+      context: ..
+      dockerfile: deploy/app/Dockerfile
+    restart: unless-stopped
+
+volumes:
+  db-data:
+  db-config:

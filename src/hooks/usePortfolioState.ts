@@ -1,25 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  deleteDoc,
-  doc,
-  onSnapshot,
-  orderBy,
-  query,
-  serverTimestamp,
-  setDoc,
-  Timestamp,
-} from 'firebase/firestore';
 import { emptyState, seedState } from '../data/seed';
 import {
-  getPortfolioDoc,
-  getPortfolioTransactionsCollection,
-  isFirebaseConfigured,
-} from '../services/firebase';
+  isSupabaseConfigured,
+  portfolioFieldsFromRow,
+  portfolioRowFromState,
+  supabase,
+  transactionFromRow,
+  transactionRowFromTx,
+} from '../services/supabase';
 import {
   fetchLatestUsdThb,
   type ExchangeRateResult,
 } from '../services/exchangeRate';
-import type { AppId, AssetClass, CashAccount, ConfettiPiece, Holding, PortfolioState, TabId, ToastKind, Transaction, TxForm, TxType } from '../types';
+import type { AssetClass, ConfettiPiece, PortfolioState, TabId, ToastKind, Transaction, TxForm, TxType } from '../types';
 import { thDate } from '../utils/format';
 import { deriveAggregatesFromTransactions, recomputePortfolio, transactionSortKey } from '../utils/transactions';
 
@@ -38,13 +31,11 @@ const THAI_MONTHS: Record<string, string> = {
   'ธ.ค.': '12',
 };
 
-const VALID_APP_IDS = new Set<AppId>(['dime', 'finnomena', 'streaming', 'bank', 'goldshop']);
-
 // A plain JSON.stringify fingerprint is sensitive to object key insertion order —
-// today the locally-built state and the Firestore-normalized state happen to build
+// today the locally-built state and the server-normalized state happen to build
 // their keys in the same order, but that's an accident, not a guarantee, and a future
 // field addition could silently break it (spurious "different" fingerprints trigger
-// unnecessary Firestore writes on every render). Sorting keys makes the fingerprint
+// unnecessary writes on every render). Sorting keys makes the fingerprint
 // depend only on content.
 function canonicalJSON(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonicalJSON).join(',')}]`;
@@ -80,7 +71,7 @@ function inferTransactionClass(transaction: Partial<Transaction>): AssetClass {
   return 'stock';
 }
 
-function normalizeTransaction(value: unknown, documentId?: string): Transaction | null {
+function normalizeTransaction(value: unknown): Transaction | null {
   if (!value || typeof value !== 'object') return null;
   const transaction = value as Partial<Transaction>;
   const dtISO = typeof transaction.dtISO === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(transaction.dtISO)
@@ -102,8 +93,7 @@ function normalizeTransaction(value: unknown, documentId?: string): Transaction 
     : (typeof transaction.dt === 'string' ? transaction.dt.match(/·\s*(\d{2}:\d{2})/)?.[1] : null) ?? '00:00';
 
   return {
-    id: documentId
-      || (typeof transaction.id === 'string' && transaction.id)
+    id: (typeof transaction.id === 'string' && transaction.id)
       || `legacy-${transaction.no ?? 0}-${dtISO}-${time}`,
     no: typeof transaction.no === 'number' ? transaction.no : 0,
     dt: typeof transaction.dt === 'string' ? transaction.dt : thDate(dtISO, time),
@@ -146,80 +136,20 @@ function normalizePrices(value: unknown): PortfolioState['prices'] {
   );
 }
 
-function normalizeHolding(value: unknown): Holding | null {
+// The only fields the `portfolios` table actually stores — holdings, cash,
+// closed, realized, divClosed, and investedAll are all fully re-derived from
+// `txs` on every load via deriveAggregatesFromTransactions() below, so
+// there's no server row for them to validate.
+type PersistedPortfolioFields = Pick<PortfolioState, 'fx' | 'prices' | 'priceHistory'>;
+
+function normalizePortfolioFields(value: unknown): PersistedPortfolioFields | null {
   if (!value || typeof value !== 'object') return null;
-  const h = value as Partial<Holding>;
-  if (
-    typeof h.sym !== 'string' || !h.sym
-    || (h.cls !== 'stock' && h.cls !== 'fund' && h.cls !== 'gold' && h.cls !== 'cash')
-    || (h.ccy !== 'USD' && h.ccy !== 'THB')
-    || typeof h.app !== 'string' || !VALID_APP_IDS.has(h.app as AppId)
-    || typeof h.shares !== 'number' || !Number.isFinite(h.shares)
-    || typeof h.avg !== 'number' || !Number.isFinite(h.avg)
-    || typeof h.div !== 'number' || !Number.isFinite(h.div)
-  ) return null;
-  return { cls: h.cls, app: h.app as AppId, ccy: h.ccy, sym: h.sym, shares: h.shares, avg: h.avg, div: h.div };
-}
-
-function normalizeCashAccount(value: unknown): CashAccount | null {
-  if (!value || typeof value !== 'object') return null;
-  const c = value as Partial<CashAccount>;
-  if (
-    typeof c.name !== 'string' || !c.name
-    || (c.ccy !== 'USD' && c.ccy !== 'THB')
-    || typeof c.app !== 'string' || !VALID_APP_IDS.has(c.app as AppId)
-    || typeof c.amount !== 'number' || !Number.isFinite(c.amount)
-  ) return null;
-  return { app: c.app as AppId, ccy: c.ccy, name: c.name, amount: c.amount };
-}
-
-// `form` is deliberately excluded here — it's ephemeral per-device input state,
-// never round-tripped through Firestore (see the debounced write effect below).
-type PersistedPortfolioState = Omit<PortfolioState, 'form'>;
-
-function normalizePortfolioState(value: unknown): PersistedPortfolioState | null {
-  if (!value || typeof value !== 'object') return null;
-  const state = value as Partial<PortfolioState>;
-  const yearFilter = typeof state.yearFilter === 'string' ? state.yearFilter : 'ทั้งหมด';
-  const quarterFilter = typeof state.quarterFilter === 'string' ? state.quarterFilter : 'ทั้งปี';
-  const transactions = Array.isArray(state.txs)
-    ? state.txs.map((transaction) => normalizeTransaction(transaction))
-    : null;
-  const holdings = Array.isArray(state.holdings)
-    ? state.holdings.map((holding) => normalizeHolding(holding))
-    : null;
-  const cashAccounts = Array.isArray(state.cash)
-    ? state.cash.map((account) => normalizeCashAccount(account))
-    : null;
-  const isValid = typeof state.tab === 'string'
-    && typeof state.fx === 'number'
-    && Boolean(state.prices && typeof state.prices === 'object')
-    && Boolean(holdings && holdings.every((h): h is Holding => h !== null))
-    && Boolean(cashAccounts && cashAccounts.every((c): c is CashAccount => c !== null))
-    && Array.isArray(state.closed) && state.closed.every((symbol) => typeof symbol === 'string')
-    && Boolean(transactions && transactions.every((tx) => tx !== null))
-    && typeof state.filter === 'string'
-    && typeof state.realized === 'number'
-    && typeof state.divClosed === 'number'
-    && typeof state.investedAll === 'number';
-
-  if (!isValid) return null;
-
+  const fields = value as { fx?: unknown; prices?: unknown; priceHistory?: unknown };
+  if (typeof fields.fx !== 'number' || !Number.isFinite(fields.fx)) return null;
   return {
-    tab: state.tab as PortfolioState['tab'],
-    fx: state.fx as number,
-    prices: normalizePrices(state.prices),
-    priceHistory: normalizePriceHistory(state.priceHistory),
-    holdings: holdings as Holding[],
-    cash: cashAccounts as CashAccount[],
-    closed: state.closed as string[],
-    txs: transactions as Transaction[],
-    filter: state.filter as string,
-    yearFilter,
-    quarterFilter,
-    realized: state.realized as number,
-    divClosed: state.divClosed as number,
-    investedAll: state.investedAll as number,
+    fx: fields.fx,
+    prices: normalizePrices(fields.prices),
+    priceHistory: normalizePriceHistory(fields.priceHistory),
   };
 }
 
@@ -228,13 +158,23 @@ const CONFETTI_COLORS = ['#2BA8A2', '#FFD23F', '#EF6C4A', '#5DADE2', '#FFE47A', 
 export function usePortfolioState(accountEmail: string | null) {
   const [state, setState] = useState<PortfolioState>(() => seedState());
   const [loadedAccountEmail, setLoadedAccountEmail] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(isFirebaseConfigured && Boolean(accountEmail));
+  const [isLoading, setIsLoading] = useState(isSupabaseConfigured && Boolean(accountEmail));
   const [persistenceError, setPersistenceError] = useState(
-    isFirebaseConfigured ? '' : 'ยังไม่ได้ตั้งค่า Firebase — การแก้ไขจะไม่ถูกบันทึก',
+    isSupabaseConfigured ? '' : 'ยังไม่ได้ตั้งค่าฐานข้อมูล — การแก้ไขจะไม่ถูกบันทึก',
   );
-  const firestoreReady = useRef(false);
+  // True once the first load for the current account has completed —
+  // gates the debounced portfolio-fields write below so it never fires
+  // against data that hasn't been confirmed to match (or safely diverge
+  // from) the server yet.
+  const portfolioReady = useRef(false);
+  const loadInFlight = useRef(false);
+  // Counts in-flight transactions insert/update/delete calls. A
+  // focus-triggered loadPortfolio's SELECT can race one of those fire-and-
+  // forget writes and return before it's visible server-side — without this,
+  // the refetch would overwrite local txs with a stale snapshot missing the
+  // just-added/edited/deleted row, making it appear to vanish in the UI.
+  const txMutationInFlight = useRef(0);
   const remoteStateFingerprint = useRef('');
-  const remoteTransactions = useRef<Transaction[] | null>(null);
   const currentAccountEmail = useRef(accountEmail);
   currentAccountEmail.current = accountEmail;
   const fxRequest = useRef<AbortController | null>(null);
@@ -248,14 +188,13 @@ export function usePortfolioState(accountEmail: string | null) {
   const [confettiPieces, setConfettiPieces] = useState<ConfettiPiece[] | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Only this slice of PortfolioState is written to / read from Firestore.
-  // form/tab/filter/yearFilter/quarterFilter are UI state; syncing them meant every
-  // keystroke in the transaction form triggered a debounced Firestore write, and two
-  // open tabs would fight over which one's filter/tab selection "won" (see Audit.md M8).
+  // Only fx/prices/priceHistory are written to / read from the `portfolios`
+  // table — txs go through their own immediate insert/update/delete calls
+  // (see save/updateTransaction/deleteTransaction below), and
+  // tab/filter/yearFilter/quarterFilter/form are UI-only state that was
+  // never worth persisting (see CLAUDE.md's per-account persistence notes).
   const persistedFingerprint = (s: PortfolioState) => canonicalJSON({
-    fx: s.fx, prices: s.prices, priceHistory: s.priceHistory, holdings: s.holdings,
-    cash: s.cash, closed: s.closed, txs: s.txs, realized: s.realized,
-    divClosed: s.divClosed, investedAll: s.investedAll,
+    fx: s.fx, prices: s.prices, priceHistory: s.priceHistory,
   });
 
   const refreshFx = useCallback(async () => {
@@ -284,9 +223,8 @@ export function usePortfolioState(accountEmail: string | null) {
   }, []);
 
   useEffect(() => {
-    firestoreReady.current = false;
+    portfolioReady.current = false;
     remoteStateFingerprint.current = '';
-    remoteTransactions.current = null;
     fxRequest.current?.abort();
     setFxMeta(null);
     setFxLoading(false);
@@ -303,132 +241,167 @@ export function usePortfolioState(accountEmail: string | null) {
       setLoadedAccountEmail(null);
       setIsLoading(false);
       setPersistenceError(
-        isFirebaseConfigured ? '' : 'ยังไม่ได้ตั้งค่า Firebase — การแก้ไขจะไม่ถูกบันทึก',
+        isSupabaseConfigured ? '' : 'ยังไม่ได้ตั้งค่าฐานข้อมูล — การแก้ไขจะไม่ถูกบันทึก',
       );
     }
   }, [accountEmail]);
 
-  useEffect(() => {
-    if (!accountEmail) return;
-    const docRef = getPortfolioDoc(accountEmail);
-    if (!docRef) return;
+  const loadPortfolio = useCallback(async (email: string) => {
+    if (!supabase) return;
+    // Guards against overlapping loads (e.g. two focus events in quick
+    // succession) racing to write portfolioReady.current /
+    // remoteStateFingerprint.current in whichever order their network
+    // requests happen to resolve — same pattern fxRequest uses above.
+    if (loadInFlight.current) return;
+    loadInFlight.current = true;
 
-    const unsubscribe = onSnapshot(
-      docRef,
-      (snapshot) => {
-        if (currentAccountEmail.current !== accountEmail) return;
+    try {
+      const [portfolioResult, transactionsResult] = await Promise.all([
+        supabase.from('portfolios').select('*').eq('email', email).maybeSingle(),
+        // `no` as a secondary sort key matches transactionSortKey's tiebreak
+        // (utils/transactions.ts) — without it, rows with the same
+        // occurred_at have no guaranteed order from PostgREST, and could
+        // come back in a different order than a local re-sort would put
+        // them in (e.g. after updateTransaction's local
+        // sortTransactionsChronological-equivalent).
+        supabase.from('transactions').select('*').eq('email', email)
+          .order('occurred_at', { ascending: false })
+          .order('no', { ascending: false }),
+      ]);
 
-        if (snapshot.exists()) {
-          const remoteState = normalizePortfolioState(snapshot.data());
-          if (!remoteState) {
-            firestoreReady.current = false;
-            setPersistenceError('ข้อมูลใน Firestore เป็นโครงสร้างที่ไม่รองรับ — ยังไม่มีการเขียนทับข้อมูลเดิม');
-            setLoadedAccountEmail(accountEmail);
-            setIsLoading(false);
-            return;
-          }
+      if (currentAccountEmail.current !== email) return;
 
-          // holdings/closed/investedAll/realized/divClosed are always rederived from
-          // whichever transaction list is freshest (the subcollection, which is written
-          // synchronously on save/edit/delete) rather than trusted from this doc's own
-          // stored fields, which lag behind on a 400ms debounce (Audit.md H5).
-          const txs = remoteTransactions.current ?? remoteState.txs;
-          const aggregates = deriveAggregatesFromTransactions(txs, remoteState.fx, remoteState.prices);
-          setState((current) => {
-            const nextState: PortfolioState = {
-              ...remoteState,
-              ...aggregates,
-              txs,
-              form: current.form,
-            };
-            const fingerprint = persistedFingerprint(nextState);
-            remoteStateFingerprint.current = fingerprint;
-            return persistedFingerprint(current) === fingerprint ? current : nextState;
-          });
-        } else {
-          const initial = emptyState();
-          remoteStateFingerprint.current = persistedFingerprint(initial);
-          setState(initial);
-          const { form: _initialForm, ...persisted } = initial;
-          void setDoc(docRef, { ...persisted, updatedAt: serverTimestamp() })
-            .catch(() => setPersistenceError('สร้างข้อมูลเริ่มต้นใน Firestore ไม่สำเร็จ'));
-        }
-
-        firestoreReady.current = true;
-        setLoadedAccountEmail(accountEmail);
-        setPersistenceError('');
+      if (portfolioResult.error || transactionsResult.error) {
+        portfolioReady.current = false;
+        setPersistenceError('เชื่อมต่อฐานข้อมูลไม่สำเร็จ — การแก้ไขล่าสุดอาจไม่ถูกบันทึก');
+        setLoadedAccountEmail(email);
         setIsLoading(false);
-      },
-      () => {
-        if (currentAccountEmail.current !== accountEmail) return;
-        firestoreReady.current = false;
-        setPersistenceError(
-          'เชื่อมต่อ Firestore ไม่สำเร็จ — การแก้ไขล่าสุดอาจไม่ถูกบันทึก',
-        );
-        setLoadedAccountEmail(accountEmail);
-        setIsLoading(false);
-      },
-    );
+        return;
+      }
 
-    return unsubscribe;
-  }, [accountEmail]);
+      const rawTransactions = transactionsResult.data ?? [];
+      const transactions = rawTransactions
+        .map((row) => normalizeTransaction(transactionFromRow(row)))
+        .filter((tx): tx is Transaction => tx !== null);
+      if (transactions.length !== rawTransactions.length) {
+        setPersistenceError('มีบางรายการในฐานข้อมูลที่โครงสร้างไม่รองรับ');
+      }
 
-  useEffect(() => {
-    if (!accountEmail) return;
-    const transactionsCollection = getPortfolioTransactionsCollection(accountEmail);
-    if (!transactionsCollection) return;
+      let portfolioFields = normalizePortfolioFields(portfolioFieldsFromRow(portfolioResult.data));
 
-    const unsubscribe = onSnapshot(
-      query(transactionsCollection, orderBy('occurredAt', 'desc')),
-      (snapshot) => {
-        if (currentAccountEmail.current !== accountEmail) return;
-
-        const transactions = snapshot.docs
-          .map((transactionDoc) => normalizeTransaction(transactionDoc.data(), transactionDoc.id))
-          .filter((transaction): transaction is Transaction => transaction !== null);
-
-        if (transactions.length !== snapshot.size) {
-          setPersistenceError('มีบางรายการใน Firestore ที่โครงสร้างไม่รองรับ');
+      if (!portfolioResult.data) {
+        // Brand-new account — mirror the old "Firestore doc doesn't exist
+        // yet" bootstrap: create the row before anything can try to insert
+        // a transaction that FKs to it. portfolioReady stays false (and
+        // save()/updateTransaction()/deleteTransaction() below stay gated
+        // on it) until this succeeds.
+        //
+        // upsert, not insert: two concurrent first-ever loads for the same
+        // brand-new account (two tabs opened right after sign-up) would
+        // otherwise race on the `email` primary key — the losing tab would
+        // get a unique-violation and stay stuck with portfolioReady false
+        // forever, with no automatic retry. upsert makes the loser a no-op
+        // instead of a dead end.
+        const initial = emptyState();
+        portfolioFields = { fx: initial.fx, prices: initial.prices, priceHistory: initial.priceHistory };
+        const { error: insertError } = await supabase
+          .from('portfolios')
+          .upsert(portfolioRowFromState(email, portfolioFields));
+        if (insertError) {
+          portfolioReady.current = false;
+          setPersistenceError('สร้างข้อมูลเริ่มต้นในฐานข้อมูลไม่สำเร็จ');
+          setLoadedAccountEmail(email);
+          setIsLoading(false);
+          return;
         }
+      } else if (!portfolioFields) {
+        portfolioReady.current = false;
+        setPersistenceError('ข้อมูลในฐานข้อมูลเป็นโครงสร้างที่ไม่รองรับ — ยังไม่มีการเขียนทับข้อมูลเดิม');
+        setLoadedAccountEmail(email);
+        setIsLoading(false);
+        return;
+      }
 
-        remoteTransactions.current = transactions;
-        setState((current) => {
-          const aggregates = deriveAggregatesFromTransactions(transactions, current.fx, current.prices);
-          const nextState: PortfolioState = { ...current, ...aggregates, txs: transactions };
-          const fingerprint = persistedFingerprint(nextState);
-          remoteStateFingerprint.current = fingerprint;
-          return persistedFingerprint(current) === fingerprint ? current : nextState;
-        });
-      },
-      () => {
-        if (currentAccountEmail.current !== accountEmail) return;
-        setPersistenceError('โหลดประวัติรายการจาก Firestore ไม่สำเร็จ');
-      },
-    );
+      const loadedFields = portfolioFields;
+      setState((current) => {
+        // Only clobber local fx/prices/priceHistory with the fetched values
+        // on the very first load, or when nothing local is unsaved. A
+        // refetch-on-focus that lands mid-edit (before the 400ms debounced
+        // write below has fired) must not stomp the in-progress edit —
+        // portfolioReady.current is false only during that first load.
+        const hasUnsavedLocalEdit = portfolioReady.current
+          && persistedFingerprint(current) !== remoteStateFingerprint.current;
+        const fields = hasUnsavedLocalEdit
+          ? { fx: current.fx, prices: current.prices, priceHistory: current.priceHistory }
+          : loadedFields;
+        // Same idea for txs: save()/updateTransaction()/deleteTransaction()
+        // fire their writes without awaiting them, so a refetch's SELECT can
+        // race ahead of one and return a snapshot that doesn't include it
+        // yet. Applying that snapshot would make the pending row visibly
+        // vanish/revert. Keep local txs until every in-flight write settles.
+        const hasPendingTxWrite = txMutationInFlight.current > 0;
+        const txs = hasPendingTxWrite ? current.txs : transactions;
+        const aggregates = deriveAggregatesFromTransactions(txs, fields.fx, fields.prices);
+        return { ...current, ...fields, ...aggregates, txs };
+      });
 
-    return unsubscribe;
-  }, [accountEmail]);
+      // Reflects "what the server has" regardless of whether it was applied
+      // locally just now — if a local edit was protected above, its
+      // fingerprint still differs from this, so the write effect below
+      // still fires on the next render and pushes the local edit
+      // (last-write-wins, fine for a single-user app).
+      remoteStateFingerprint.current = canonicalJSON({
+        fx: loadedFields.fx, prices: loadedFields.prices, priceHistory: loadedFields.priceHistory,
+      });
+      portfolioReady.current = true;
+      setLoadedAccountEmail(email);
+      setPersistenceError('');
+      setIsLoading(false);
+    } finally {
+      loadInFlight.current = false;
+    }
+  }, []);
 
   useEffect(() => {
-    if (!accountEmail || !firestoreReady.current) return;
-    const docRef = getPortfolioDoc(accountEmail);
-    if (!docRef) return;
+    if (!accountEmail || !supabase) return;
+    void loadPortfolio(accountEmail);
+  }, [accountEmail, loadPortfolio]);
+
+  useEffect(() => {
+    if (!accountEmail || !supabase) return;
+    const handleFocus = () => {
+      if (currentAccountEmail.current === accountEmail) void loadPortfolio(accountEmail);
+    };
+    window.addEventListener('focus', handleFocus);
+    return () => window.removeEventListener('focus', handleFocus);
+  }, [accountEmail, loadPortfolio]);
+
+  useEffect(() => {
+    const client = supabase;
+    if (!accountEmail || !portfolioReady.current || !client) return;
 
     const fingerprint = persistedFingerprint(state);
     if (remoteStateFingerprint.current === fingerprint) return;
 
     const timer = setTimeout(() => {
-      const { form: _form, ...persisted } = state;
-      setDoc(docRef, { ...persisted, updatedAt: serverTimestamp() })
-        .then(() => setPersistenceError(''))
-        .catch(() => setPersistenceError('บันทึกข้อมูลไป Firestore ไม่สำเร็จ'));
+      void client
+        .from('portfolios')
+        .upsert(portfolioRowFromState(accountEmail, { fx: state.fx, prices: state.prices, priceHistory: state.priceHistory }))
+        .then(({ error }) => {
+          if (error) {
+            setPersistenceError('บันทึกข้อมูลไปฐานข้อมูลไม่สำเร็จ');
+            return;
+          }
+          remoteStateFingerprint.current = fingerprint;
+          setPersistenceError('');
+        });
     }, 400);
     return () => clearTimeout(timer);
   }, [state, accountEmail]);
 
   useEffect(() => {
-    const autoFetchKey = isFirebaseConfigured ? accountEmail : 'local';
-    const portfolioIsReady = !isFirebaseConfigured
+    const autoFetchKey = isSupabaseConfigured ? accountEmail : 'local';
+    const portfolioIsReady = !isSupabaseConfigured
       || (Boolean(accountEmail) && loadedAccountEmail === accountEmail);
     if (
       !autoFetchKey
@@ -572,19 +545,27 @@ export function usePortfolioState(accountEmail: string | null) {
       amount, price: price || 0, shares: isCash ? 0 : shares, fee: isCash ? 0 : fee, cash, ccy: F.ccy, note: F.note,
     };
 
-    const transactionsCollection = accountEmail
-      ? getPortfolioTransactionsCollection(accountEmail)
-      : null;
-    if (transactionsCollection) {
-      const transactionRef = doc(transactionsCollection);
-      tx.id = transactionRef.id;
-      const occurredAt = Timestamp.fromDate(new Date(`${F.date}T${transactionTime}:00+07:00`));
-      void setDoc(transactionRef, {
-        ...tx,
-        dateTimeISO: `${F.date}T${transactionTime}:00+07:00`,
-        occurredAt,
-        createdAt: serverTimestamp(),
-      }).catch(() => setPersistenceError('บันทึกรายการไป Firestore ไม่สำเร็จ'));
+    if (supabase && accountEmail) {
+      // Gated on portfolioReady, not just supabase/accountEmail — on a
+      // brand-new account, loadPortfolio's `portfolios` row bootstrap must
+      // land first, or this insert fails its FK to that row. The local
+      // optimistic update below still applies either way; only the
+      // database write is skipped.
+      if (portfolioReady.current) {
+        txMutationInFlight.current += 1;
+        void supabase
+          .from('transactions')
+          .insert(transactionRowFromTx(accountEmail, tx))
+          .then(({ error }) => {
+            // supabase-js query builders resolve with { error } rather than
+            // rejecting, so this single callback covers both outcomes —
+            // no separate rejection path to also decrement from.
+            txMutationInFlight.current -= 1;
+            if (error) setPersistenceError('บันทึกรายการไปฐานข้อมูลไม่สำเร็จ');
+          });
+      } else {
+        setPersistenceError('ยังโหลดข้อมูลบัญชีไม่เสร็จ — รายการนี้ยังไม่ถูกบันทึก กรุณาลองใหม่อีกครั้งในอีกสักครู่');
+      }
     }
 
     const nextTxs = [tx, ...s.txs];
@@ -679,18 +660,17 @@ export function usePortfolioState(accountEmail: string | null) {
       txs: nextTransactions,
     }));
 
-    const transactionsCollection = accountEmail
-      ? getPortfolioTransactionsCollection(accountEmail)
-      : null;
-    if (transactionsCollection) {
-      const transactionRef = doc(transactionsCollection, transactionId);
-      const occurredAt = Timestamp.fromDate(new Date(`${form.date}T${transactionTime}:00+07:00`));
-      void setDoc(transactionRef, {
-        ...updated,
-        dateTimeISO: `${form.date}T${transactionTime}:00+07:00`,
-        occurredAt,
-        updatedAt: serverTimestamp(),
-      }, { merge: true }).catch(() => setPersistenceError('แก้ไขรายการใน Firestore ไม่สำเร็จ'));
+    if (supabase && accountEmail && portfolioReady.current) {
+      txMutationInFlight.current += 1;
+      void supabase
+        .from('transactions')
+        .update(transactionRowFromTx(accountEmail, updated))
+        .eq('id', transactionId)
+        .eq('email', accountEmail)
+        .then(({ error }) => {
+          txMutationInFlight.current -= 1;
+          if (error) setPersistenceError('แก้ไขรายการในฐานข้อมูลไม่สำเร็จ');
+        });
     }
 
     if (isTradeType && amount > 0 && fee >= amount) {
@@ -717,12 +697,17 @@ export function usePortfolioState(accountEmail: string | null) {
       txs: nextTransactions,
     }));
 
-    const transactionsCollection = accountEmail
-      ? getPortfolioTransactionsCollection(accountEmail)
-      : null;
-    if (transactionsCollection) {
-      void deleteDoc(doc(transactionsCollection, transactionId))
-        .catch(() => setPersistenceError('ลบรายการจาก Firestore ไม่สำเร็จ'));
+    if (supabase && accountEmail && portfolioReady.current) {
+      txMutationInFlight.current += 1;
+      void supabase
+        .from('transactions')
+        .delete()
+        .eq('id', transactionId)
+        .eq('email', accountEmail)
+        .then(({ error }) => {
+          txMutationInFlight.current -= 1;
+          if (error) setPersistenceError('ลบรายการจากฐานข้อมูลไม่สำเร็จ');
+        });
     }
 
     celebrate('🗑️ ลบรายการเรียบร้อย', 'ok', false);

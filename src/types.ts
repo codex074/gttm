@@ -82,6 +82,12 @@ export interface PortfolioState {
   investedAll: number;
 }
 
+export interface AuthUser {
+  email: string | null;
+  displayName: string | null;
+  photoURL: string | null;
+}
+
 export interface AppMeta {
   name: string;
   img: string;

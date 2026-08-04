@@ -1,0 +1,8 @@
+# Install: sudo cp deploy/cron.d/dimeport /etc/cron.d/dimeport
+#          then replace __BACKUP_REMOTE_DEST__ below with the real
+#          rsync/off-box destination (see migration plan open question #3)
+#          and `sudo chmod 644 /etc/cron.d/dimeport`.
+#
+# Times are in the VPS's local timezone (Asia/Bangkok — see VPS-INFRA.md),
+# already Bangkok wall-clock, no UTC math needed.
+0 3 * * * root POSTGRES_DB=postgres BACKUP_REMOTE_DEST=__BACKUP_REMOTE_DEST__ /home/codex/dimeport/deploy/backup.sh >> /var/log/dimeport-backup-cron.log 2>&1

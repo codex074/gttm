@@ -1,0 +1,23 @@
+# Internal-only static file server for the built SPA — reproduces the 4
+# cache rules from firebase.json exactly (see migration plan Phase 6).
+# The shared pharmshift Caddy instance owns TLS/80/443 on the host and
+# reverse-proxies to this container as `dime-app:80` — see
+# ../../caddy-site-block.txt.
+:80 {
+	root * /srv
+	encode gzip
+
+	@sw path /sw.js
+	header @sw Cache-Control "no-cache, no-store, must-revalidate"
+
+	@manifest path /manifest.webmanifest
+	header @manifest Cache-Control "no-cache"
+
+	@assets path /assets/*
+	header @assets Cache-Control "public, max-age=31536000, immutable"
+
+	# SPA fallback — matches firebase.json's `"source": "**"` rewrite to
+	# /index.html.
+	try_files {path} /index.html
+	file_server
+}
