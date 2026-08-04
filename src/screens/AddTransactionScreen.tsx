@@ -1,7 +1,9 @@
 import type { ChangeEvent } from 'react';
 import { clsMeta } from '../data/seed';
+import { SlipUploadCard } from '../components/SlipUploadCard';
 import type { AssetClass, PortfolioState } from '../types';
 import { f0, f4, signedNative, toTHB } from '../utils/format';
+import type { DimeSlipParseResult } from '../utils/parseDimeSlip';
 
 interface AddTransactionScreenProps {
   state: PortfolioState;
@@ -55,6 +57,17 @@ export function AddTransactionScreen({ state, setFormField, setFormCls, amtMinus
 
   const onText = <K extends keyof PortfolioState['form']>(key: K) => (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setFormField(key, e.target.value as PortfolioState['form'][K]);
 
+  const onSlipExtract = (result: DimeSlipParseResult) => {
+    setFormCls('stock');
+    setFormField('ccy', 'USD');
+    setFormField('type', result.type);
+    if (result.sym) setFormField('sym', result.sym);
+    if (result.price != null) setFormField('price', String(result.price));
+    if (result.shares != null) setFormField('shares', String(result.shares));
+    if (result.fee != null) setFormField('fee', String(result.fee));
+    if (result.amount != null) setFormField('amount', String(result.amount));
+  };
+
   return (
     <section>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '26px 0 16px', paddingBottom: 10, borderBottom: '3px dashed rgba(43,168,162,.3)' }}>
@@ -69,6 +82,8 @@ export function AddTransactionScreen({ state, setFormField, setFormCls, amtMinus
           <img src="/icons/dime.png" alt="Dime!" style={{ width: 28, height: 28, flex: 'none', borderRadius: '50%', border: '2px solid #17403D', display: 'block' }} />
           <span>💡 <b>จำนวนเงิน</b> = ยอดที่จ่าย/ได้รับจริงทั้งหมด (รวมค่าธรรมเนียมตอนซื้อ, หักค่าธรรมเนียมแล้วตอนขาย) — กรอก<b>ค่าธรรมเนียม</b>แยกไว้ ระบบจะคำนวณ<b>จำนวนหน่วย</b>ให้ถูกต้องอัตโนมัติ หรือจะกรอก<b>จำนวนหน่วยจริง</b>เองก็ได้</span>
         </div>
+
+        <SlipUploadCard onExtract={onSlipExtract} />
 
         <div className="asset-class-picker" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 18 }}>
           {CLS_ORDER.map((cls) => {
