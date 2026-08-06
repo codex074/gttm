@@ -4,7 +4,7 @@ Companion to
 `docs/superpowers/specs/2026-08-04-hostinger-vps-migration-plan.md` at the
 repo root (read that first — this is the "how to run it" index).
 
-## Status (2026-08-05): live and externally verified
+## Status (2026-08-07): production has cut over — this is now the live app
 
 All five containers (`dime-db`, `dime-rest`, `dime-gotrue`, `dime-notify`,
 `dime-app`) are up, healthy, and reachable at `https://gttm.codex074.tech`
@@ -13,11 +13,25 @@ external URL** (not just the internal docker network): signup, sign-in,
 RLS-scoped insert/read, cross-account isolation (a second account cannot see
 the first's data), the admin-signup-notification chain (trigger → pg_net →
 `dime-notify` → real email via Gmail SMTP), and that pharmshift's own site
-(`db.codex074.tech`) and containers were unaffected throughout. All test
-users/rows created during verification were deleted afterward.
+(`db.codex074.tech`) and containers were unaffected throughout.
+
+**2026-08-07 cutover**: Firebase Hosting is now frozen (no new builds pushed
+there) and this VPS deployment is the live production app — see CLAUDE.md's
+"Migration status" note for the full picture. Before cutting over, a drift
+check against Firestore (`node scripts/migrate-firestore-to-postgres.mjs`,
+dry-run — read-only) confirmed 350/350 transactions match with zero drift.
+It also turned up one stray test transaction (a manually-entered LULU buy,
+`no: 1`, dated 2026-08-06) still sitting in `transactions` from the
+2026-08-05 verification pass above — despite this section previously
+claiming "all test users/rows created during verification were deleted
+afterward." That claim was wrong for at least this one row. It's deleted now
+(`transactions` count confirmed back to 350, matching Firestore exactly),
+but treat any future "cleaned up" claim with suspicion — verify by count and
+latest-date against the Firestore source, don't just trust the note.
 
 **Only remaining item: off-box backup destination** (`BACKUP_REMOTE_DEST`,
-see "Still blocked on"). Everything else in the original run order is done.
+see "Still blocked on") — this is now a live-production blocker, not a
+someday item: real financial data, unbacked, on a single disk with no swap.
 
 This file spent most of 2026-08-05 as a live incident log while deploying
 for the first time. Four distinct bugs were found and fixed **live, on the
