@@ -5,10 +5,12 @@
 --
 -- Identity key: email (not auth.uid()) — mirrors today's Firestore model
 -- (portfolios/{email}), so RLS reads the JWT's email claim directly rather
--- than needing an email->uid mapping step. `auth.jwt()` here is the
--- standard Supabase Postgres helper (reads the `request.jwt.claims` GUC
--- that PostgREST sets per request) — already present in the
--- supabase/postgres base image, independent of GoTrue.
+-- than needing an email->uid mapping step.
+--
+-- The actual RLS policies (which need `auth.jwt()`) are NOT in this file —
+-- see schema/003-rls-policies.sql and its header for why. This file only
+-- gets as far as `enable row level security` (default-deny, no policies
+-- yet — safe, just non-functional until that file is applied).
 --
 -- holdings/cash/closed/realized/divClosed/investedAll are deliberately NOT
 -- columns here. src/utils/transactions.ts's deriveAggregatesFromTransactions()
@@ -62,26 +64,30 @@ create table if not exists transactions (
 create index if not exists transactions_email_occurred_at_idx
   on transactions (email, occurred_at desc);
 
+-- RLS enabled with zero policies yet (see schema/003-rls-policies.sql) is
+-- the correct intermediate state, not a bug in progress: it's default-deny,
+-- so `authenticated`/`anon` get nothing until real policies land, rather
+-- than an open table in the meantime.
 alter table portfolios enable row level security;
 alter table transactions enable row level security;
-
-drop policy if exists "own portfolio" on portfolios;
-create policy "own portfolio" on portfolios
-  for all
-  using (email = auth.jwt() ->> 'email')
-  with check (email = auth.jwt() ->> 'email');
-
-drop policy if exists "own transactions" on transactions;
-create policy "own transactions" on transactions
-  for all
-  using (email = auth.jwt() ->> 'email')
-  with check (email = auth.jwt() ->> 'email');
 
 -- PostgREST connects as `authenticator` and switches to this role per
 -- request based on the JWT's `role` claim (GoTrue issues `authenticated`
 -- for signed-in users — see GOTRUE_JWT_DEFAULT_GROUP_NAME in
--- docker-compose.yml). No grants to `anon`: an unauthenticated request
--- should fail outright, not fall through to RLS finding zero rows.
+-- docker-compose.yml).
 grant usage on schema public to authenticated;
 grant select, insert, update, delete on portfolios to authenticated;
 grant select, insert, update, delete on transactions to authenticated;
+
+-- Explicit revoke, not just "no grant" — confirmed live (2026-08-05) that
+-- `anon` gets full table privileges (arwdDxtm) on every new `public` table
+-- by default in this image, via ALTER DEFAULT PRIVILEGES set up in its own
+-- bundled migrations. RLS (enabled above) does correctly block `anon` at
+-- the row level regardless — verified with a real row: invisible to an
+-- unauthenticated SELECT, and an unauthenticated INSERT was rejected with
+-- "new row violates row-level security policy" — but relying on RLS alone
+-- while a full table-level grant sits underneath it unused is fragile
+-- layering, not defense in depth. Revoke it explicitly so an unauthenticated
+-- request fails at the grant layer too, not only the policy layer.
+revoke all on portfolios from anon;
+revoke all on transactions from anon;

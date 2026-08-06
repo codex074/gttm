@@ -101,6 +101,77 @@ Jobs live as plain files in `/etc/cron.d/` (not per-user crontabs) — e.g. `/et
 - Compose project directories under `/home/codex/<project-name>/`.
 - Don't reuse `deploy_default` for an unrelated project's *internal* services (db, etc.) — only join it (or bridge into it) for the container(s) that Caddy needs to reach directly.
 
+### ⚠️ `container_name` prefixing is NOT enough — Compose service-name aliases still collide
+
+**Incident, 2026-08-05**: the `dime` project (`dimeport`) correctly prefixed
+its container as `dime-rest`, and joined only that one container to
+`deploy_default` (per the rule above) so `pharmshift-caddy` could reach it.
+Looked correct — but Docker Compose *always* also registers the bare
+**service name** (the YAML key, e.g. `rest:`) as a network alias, on every
+network the container joins, and this cannot be suppressed via
+`networks: <net>: aliases: []` (confirmed: Compose still applies it even
+when you override with an empty list — the service-name alias isn't opt-out).
+`dimeport`'s `rest:` service collided with pharmshift's own `rest:` service,
+so Docker's embedded DNS silently round-robinned the hostname `rest` between
+`pharmshift-rest` and `dime-rest` on `deploy_default`. Half of PharmShift's
+own Kong→PostgREST requests landed on `dime-rest`'s database with a
+different JWT secret and failed with `PGRST301: None of the keys was able
+to decode the JWT` — an exact 50/50 flap, intermittent enough to look like
+a flaky network issue rather than a config bug.
+
+**Fix applied**: changed `deploy/kong/kong.yml`'s upstream from
+`http://rest:3000/` to `http://pharmshift-rest:3000/` — the `container_name`
+*is* always uniquely resolvable (Docker guarantees this regardless of who
+else joins the network), only the bare service-name alias is ambiguous.
+
+**Rule going forward**: any Kong/Caddy upstream URL that targets a
+same-network container **must use `container_name`, never the bare service
+name** — even for pharmshift's own services. Before joining a second
+project's container to `deploy_default`, check its Compose service name
+(the YAML key) doesn't match any of pharmshift's own service names
+(`app`, `db`, `kong`, `rest`, `realtime`, `meta`, `studio`) — a same-name
+collision is silent (no error, no crash) and only shows up as ~50%
+request failures.
+
+**Known dormant collision (not yet triggered)**: `dime-app` vs
+`pharmshift-app` — both alias to bare `app` on `deploy_default` today.
+Harmless only because both projects' Caddy configs already reference the
+unique container names (`dime-app:80`, and pharmshift's own app isn't
+routed through this VPS's Caddy at all — see `Caddyfile`). If either
+config is ever changed to use the bare `app` alias, this same bug recurs.
+
+**Fixed, 2026-08-06**: pharmshift's own `Caddyfile` had the same bare-alias
+pattern on its one live route — `reverse_proxy kong:8000` (the `{$DOMAIN}`
+block, i.e. `db.codex074.tech`, the domain real traffic hits). Harmless only
+because no other project on this box has a `kong` service yet — but it's
+the exact shape of the `rest` incident above, just not yet triggered.
+Changed to `reverse_proxy pharmshift-kong:8000`. Verified before and after
+via the external URL: `db.codex074.tech/rest/v1/` returns the identical
+`401 Unauthorized` (Kong→PostgREST chain unchanged), `gttm.codex074.tech`
+still `200`.
+
+**Gotcha hit while applying that fix — single-file bind mounts don't follow
+`sed -i`:** `Caddyfile` is bind-mounted read-only into `pharmshift-caddy`
+(`./Caddyfile:/etc/caddy/Caddyfile:ro` in `pharmshift/deploy/docker-compose.yml`).
+A Linux bind mount of one specific file is pinned to that file's *inode*, not
+its path. `sed -i` (GNU sed's default in-place mode) edits by writing a new
+temp file and renaming it over the original — that rename swaps the inode,
+so the running container's mount keeps referencing the old, now-orphaned
+inode and silently doesn't see the edit (`docker exec pharmshift-caddy cat
+/etc/caddy/Caddyfile` still showed the pre-edit content after the host file
+was already correct). `docker cp` onto the same path also fails outright
+(`device or resource busy`) — it can't remove-and-replace a busy mountpoint.
+The only fix once this happens is restarting the container that holds the
+mount (`docker restart pharmshift-caddy` — a few seconds of downtime on
+80/443, not a true zero-downtime `caddy reload`, since caddy on the *old*
+process was never told to re-read a file it never saw change).
+**To avoid this next time**: either edit the file with something that
+rewrites in place without renaming (e.g. `python3 -c` opening with `r+` and
+`f.truncate()`, as used for this fix), or just plan for the container
+restart from the start instead of assuming `validate` + `reload` alone is
+enough for a bind-mounted single file that was edited via `sed -i`/most
+editors' default "safe save" (atomic rename) behavior.
+
 ## DB dashboard (Studio)
 
 `pharmshift-studio` + `pharmshift-meta` run for local Table Editor / SQL

@@ -515,14 +515,15 @@ export function usePortfolioState(accountEmail: string | null) {
     const needSym = isCash || (['ซื้อ', 'ขาย', 'ปันผล', 'ภาษี'] as TxType[]).includes(F.type);
     const isTradeType = !isCash && (F.type === 'ซื้อ' || F.type === 'ขาย');
 
-    if (needSym && !sym) return celebrate(isCash ? '⚠️ กรุณาระบุชื่อบัญชี' : '⚠️ กรุณาระบุสัญลักษณ์', 'error');
+    if (needSym && !sym) { celebrate(isCash ? '⚠️ กรุณาระบุชื่อบัญชี' : '⚠️ กรุณาระบุสัญลักษณ์', 'error'); return false; }
     // 'อื่นๆ' entries (e.g. a bare fee memo) are allowed to be 0 or negative; every
     // other type still requires a positive amount.
-    if (Number.isNaN(amount) || (F.type !== 'อื่นๆ' && amount <= 0)) return celebrate('⚠️ กรุณาระบุจำนวนเงิน', 'error');
+    if (Number.isNaN(amount) || (F.type !== 'อื่นๆ' && amount <= 0)) { celebrate('⚠️ กรุณาระบุจำนวนเงิน', 'error'); return false; }
     if (isTradeType && (!price || price <= 0)) {
-      return celebrate('⚠️ กรุณาระบุราคาต่อหน่วย', 'error');
+      celebrate('⚠️ กรุณาระบุราคาต่อหน่วย', 'error');
+      return false;
     }
-    if (isTradeType && fee < 0) return celebrate('⚠️ ค่าธรรมเนียมติดลบไม่ได้', 'error');
+    if (isTradeType && fee < 0) { celebrate('⚠️ ค่าธรรมเนียมติดลบไม่ได้', 'error'); return false; }
 
     const manualShares = parseFloat(F.shares || '');
     const grossForShares = F.type === 'ซื้อ'
@@ -586,6 +587,7 @@ export function usePortfolioState(accountEmail: string | null) {
     } else {
       celebrate('🎉 บันทึกรายการเรียบร้อย!', 'ok', confettiOn);
     }
+    return true;
   }, [state, celebrate, accountEmail]);
 
   const updateTransaction = useCallback((transactionId: string, form: TxForm) => {

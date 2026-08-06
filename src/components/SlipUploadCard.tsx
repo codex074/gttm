@@ -1,42 +1,32 @@
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
 import type { ChangeEvent } from 'react';
-import { ocrDimeSlipImage, parseDimeSlipText, type DimeSlipParseResult } from '../utils/parseDimeSlip';
+import type { SlipQueueItem, SlipQueueItemStatus } from '../hooks/useSlipQueue';
 
 interface SlipUploadCardProps {
-  onExtract: (result: DimeSlipParseResult) => void;
+  items: SlipQueueItem[];
+  activeItem: SlipQueueItem | undefined;
+  onFilesSelected: (files: FileList) => void;
+  onClear: () => void;
 }
 
-type Status = 'idle' | 'reading' | 'done' | 'error';
+const STATUS_BADGE: Record<SlipQueueItemStatus, { label: string; color: string; bg: string }> = {
+  pending: { label: 'รอคิว', color: '#5A7D7A', bg: '#EDEFF0' },
+  reading: { label: 'กำลังอ่าน', color: '#1E8C86', bg: '#E8F6F5' },
+  done: { label: 'พร้อมตรวจสอบ', color: '#27AE60', bg: '#E9F9EF' },
+  error: { label: 'อ่านไม่สำเร็จ', color: '#E74C3C', bg: '#FDEAE4' },
+};
 
-export function SlipUploadCard({ onExtract }: SlipUploadCardProps) {
-  const [status, setStatus] = useState<Status>('idle');
-  const [progress, setProgress] = useState(0);
-  const [warnings, setWarnings] = useState<string[]>([]);
+export function SlipUploadCard({ items, activeItem, onFilesSelected, onClear }: SlipUploadCardProps) {
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const reset = () => {
-    setStatus('idle');
-    setProgress(0);
-    setWarnings([]);
-    if (inputRef.current) inputRef.current.value = '';
+  const onFileChange = (e: ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files.length > 0) onFilesSelected(e.target.files);
+    e.target.value = '';
   };
 
-  const onFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setStatus('reading');
-    setProgress(0);
-    setWarnings([]);
-    try {
-      const text = await ocrDimeSlipImage(file, setProgress);
-      const result = parseDimeSlipText(text);
-      onExtract(result);
-      setWarnings(result.warnings);
-      setStatus('done');
-    } catch {
-      setStatus('error');
-    }
-  };
+  const readingItem = items.find((item) => item.status === 'reading');
+  const queuedItems = items.filter((item) => item.id !== activeItem?.id);
+  const warnings = activeItem?.result?.warnings ?? [];
 
   return (
     <div style={{
@@ -49,33 +39,48 @@ export function SlipUploadCard({ onExtract }: SlipUploadCardProps) {
           border: '2px solid rgba(30,140,134,.3)', borderRadius: 999, background: '#fff',
           color: '#1E8C86', font: '600 14px Mitr,sans-serif', cursor: 'pointer', flex: 'none',
         }}>
-          📎 อัพโหลดสลิป Dime! (ซื้อ-ขายหุ้นสหรัฐฯ)
-          <input ref={inputRef} type="file" accept="image/*" onChange={onFileChange} style={{ display: 'none' }} />
+          📎 อัพโหลดสลิป Dime! (ซื้อ-ขายหุ้นสหรัฐฯ) — เลือกได้หลายไฟล์
+          <input ref={inputRef} type="file" accept="image/*" multiple onChange={onFileChange} style={{ display: 'none' }} />
         </label>
-        {status === 'reading' && (
-          <span style={{ fontSize: 13.5, color: '#5A7D7A' }}>🔍 กำลังอ่านสลิป… {progress}%</span>
+        {readingItem && (
+          <span style={{ fontSize: 13.5, color: '#5A7D7A' }}>🔍 กำลังอ่านสลิป… {readingItem.progress}%</span>
         )}
-        {status === 'done' && warnings.length === 0 && (
+        {activeItem && warnings.length === 0 && (
           <span style={{ fontSize: 13.5, color: '#27AE60', fontWeight: 600 }}>✅ อ่านสลิปสำเร็จ — ตรวจสอบข้อมูลด้านล่างก่อนบันทึก</span>
         )}
-        {status === 'error' && (
-          <span style={{ fontSize: 13.5, color: '#E74C3C' }}>⚠️ อ่านสลิปไม่สำเร็จ กรุณากรอกข้อมูลด้วยตนเอง</span>
-        )}
-        {status !== 'idle' && status !== 'reading' && (
-          <button className="press92" onClick={reset} style={{
+        {items.length > 0 && (
+          <button className="press92" onClick={onClear} style={{
             marginLeft: 'auto', border: 'none', background: 'none', color: '#5A7D7A',
             font: '600 13px Mitr,sans-serif', cursor: 'pointer', textDecoration: 'underline',
-          }}>อัพโหลดใหม่</button>
+          }}>ล้างคิวอัพโหลด</button>
         )}
       </div>
-      {status === 'done' && warnings.length > 0 && (
+      {activeItem && warnings.length > 0 && (
         <div style={{ marginTop: 10, fontSize: 13, color: '#D45233' }}>
           ⚠️ อ่านข้อมูลได้ไม่ครบ กรุณาตรวจสอบ/กรอกเพิ่มเติม: {warnings.join(', ')}
         </div>
       )}
-      {status === 'done' && (
+      {activeItem && (
         <div style={{ marginTop: 6, fontSize: 12.5, color: '#5A7D7A' }}>
-          หมายเหตุ: ระบบไม่ได้ดึง<b>วันที่</b>จากรูปอัตโนมัติ — กรุณาตรวจสอบวันที่ให้ตรงกับสลิป
+          หมายเหตุ: ระบบพยายามอ่าน<b>วันที่-เวลา</b>จากสลิปให้อัตโนมัติ แต่การอ่านเดือนอาจไม่แม่นยำเสมอไป — กรุณาตรวจสอบให้ตรงกับสลิปอีกครั้งก่อนบันทึก
+        </div>
+      )}
+      {queuedItems.length > 0 && (
+        <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 6 }}>
+          {queuedItems.map((item) => {
+            const badge = STATUS_BADGE[item.status];
+            return (
+              <div key={item.id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: '#5A7D7A' }}>
+                <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.file.name}</span>
+                <span style={{
+                  padding: '2px 10px', borderRadius: 999, fontWeight: 600, fontSize: 11.5,
+                  color: badge.color, background: badge.bg, flex: 'none',
+                }}>
+                  {badge.label}{item.status === 'reading' ? ` ${item.progress}%` : ''}
+                </span>
+              </div>
+            );
+          })}
         </div>
       )}
     </div>

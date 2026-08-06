@@ -46,10 +46,10 @@ unit of work with its own verification step — don't collapse them.
   second project gets its own prefix, its own compose directory, its own internal
   network. Mixing an unrelated project's data into `pharmshift`'s Postgres instance
   is out of scope.
-- Preserving the current `*.web.app` URL — the app moves to a new domain
-  (`dime.codex074.tech`, exact name TBD). No redirect from the old Firebase URL is
-  in scope beyond the one-time "final build unregisters its service worker"
-  mitigation in Phase 6.
+- Preserving the current `*.web.app` URL — the app moves to a new domain,
+  `gttm.codex074.tech` (confirmed by the user 2026-08-05). No redirect from
+  the old Firebase URL is in scope beyond the one-time "final build
+  unregisters its service worker" mitigation in Phase 6.
 - Multi-region/HA anything — this is a single VPS, single point of failure, same
   as pharmshift today.
 
@@ -167,6 +167,18 @@ create policy "own transactions" on transactions
   for all using (email = auth.jwt() ->> 'email');
 ```
 
+**Update (2026-08-05, confirmed live):** the `CREATE POLICY` statements above
+can't actually run in the same file/timing as the `CREATE TABLE`s — `auth.jwt()`
+doesn't exist until GoTrue's own first-boot migrations create it (empty `auth`
+schema otherwise, verified against a fresh `dime-db`), the same ordering
+constraint Phase 2's admin-notify trigger already has against `auth.users`.
+The actual repo layout splits this: table/index/grant DDL auto-applies via
+`deploy/schema/zzz-portfolios-transactions.sql` during `db`'s first boot;
+the `CREATE POLICY` statements are in `deploy/schema/003-rls-policies.sql`,
+applied manually after `auth` (GoTrue) boots for the first time (see
+`deploy/README.md`'s run order). Until that runs, both tables sit RLS-enabled
+with zero policies — default-deny, safe, just non-functional.
+
 Before finalizing the `portfolios` columns: `holdings`, `cash`, `closed`,
 `realized`, `divClosed`, `investedAll` are all fully re-derived from `txs` on
 every read via `deriveAggregatesFromTransactions()` (`src/utils/transactions.ts`).
@@ -207,8 +219,12 @@ account, either provider, since GoTrue creates a row in `auth.users` on both
 paths. **Revised mechanism (superseded the original plan below): a Postgres
 `AFTER INSERT` trigger on `auth.users` using the `pg_net` extension**, not
 GoTrue's legacy webhook env vars. `pg_net` is already available — the stack
-was already going to run `supabase/postgres` (not vanilla `postgres`) for its
-`auth.jwt()`/`auth.uid()` RLS helpers, so there's no extra dependency here.
+was already going to run `supabase/postgres` (not vanilla `postgres`), which
+bundles the `pg_net` extension itself, so there's no extra dependency here.
+(`auth.jwt()`/`auth.uid()`, used by the RLS policies elsewhere in this
+plan, are a separate matter — confirmed live 2026-08-05 that those come
+from GoTrue's own first-boot migrations, not from this image. See Phase 1's
+"identity key" section and `deploy/schema/003-rls-policies.sql`.)
 The trigger POSTs to a single-route Node receiver (`dime-notify`, a fourth
 container in Phase 0's compose file, internal-network-only — nothing routes
 to it from Caddy, only `dime-db` calls it) which sends the email via the
@@ -334,7 +350,7 @@ exporter itself, which is new code, not a repoint of something existing.
   DNS repoint to do — but anyone who installed the PWA from the `*.web.app`
   origin keeps that origin's service worker/cache forever unless it's explicitly
   retired. Ship one final Firebase Hosting build whose `sw.js` unregisters
-  itself and shows a "moved to dime.codex074.tech" message, before decommissioning
+  itself and shows a "moved to gttm.codex074.tech" message, before decommissioning
   Firebase Hosting.
 
 ### Phase 7 — Backups
@@ -392,7 +408,8 @@ design pass when this phase starts — don't pre-build any of it now.
 
 ## Open questions (need the user's input before or during Phase 0)
 
-1. Exact subdomain name (`dime.codex074.tech`? something else?).
+1. ~~Exact subdomain name~~ — **resolved 2026-08-05: `gttm.codex074.tech`.**
+   Applied throughout this doc and to `deploy/.env.example`'s `DOMAIN`.
 2. Whether to keep `firebase-admin`-based migration script's service account
    alive just long enough for Phase 4, or whether Firestore data should be
    exported another way.

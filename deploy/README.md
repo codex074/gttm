@@ -2,93 +2,160 @@
 
 Companion to
 `docs/superpowers/specs/2026-08-04-hostinger-vps-migration-plan.md` at the
-repo root (read that first — this is the "how to run it" index). Nothing
-here has touched the live VPS or Firebase — this is all local, unrun config,
-covering Phase 0 (infra), Phase 1 (schema), part of Phase 2 (admin-notify
-service), Phase 6 (app container), and Phase 7 (backups) of that plan.
+repo root (read that first — this is the "how to run it" index).
+
+## Status (2026-08-05): live and externally verified
+
+All five containers (`dime-db`, `dime-rest`, `dime-gotrue`, `dime-notify`,
+`dime-app`) are up, healthy, and reachable at `https://gttm.codex074.tech`
+through pharmshift's shared Caddy. Verified end-to-end **through the real
+external URL** (not just the internal docker network): signup, sign-in,
+RLS-scoped insert/read, cross-account isolation (a second account cannot see
+the first's data), the admin-signup-notification chain (trigger → pg_net →
+`dime-notify` → real email via Gmail SMTP), and that pharmshift's own site
+(`db.codex074.tech`) and containers were unaffected throughout. All test
+users/rows created during verification were deleted afterward.
+
+**Only remaining item: off-box backup destination** (`BACKUP_REMOTE_DEST`,
+see "Still blocked on"). Everything else in the original run order is done.
+
+This file spent most of 2026-08-05 as a live incident log while deploying
+for the first time. Four distinct bugs were found and fixed **live, on the
+production path** — read all four before touching this stack again, since
+each one produces a *plausible-looking but wrong* symptom that's easy to
+misdiagnose from the surface error alone.
+
+## Four live-verified gotchas — read before re-running any of this
+
+1. **Compose project-name collision.** Both this project's and pharmshift's
+   compose directories are named `deploy`, so Compose's directory-basename
+   default project name collided. The first `docker compose up -d db` run
+   here recreated pharmshift's live `pharmshift-db` container under this
+   project's identity. Recovered without data loss (pharmshift's own
+   `docker compose up -d db` reclaimed the container/volume; verified with a
+   read-only row count against their real tables). **Fixed**: `name: dimeport`
+   is now pinned at the top of `docker-compose.yml` — never remove that line.
+
+2. **`GOTRUE_API_EXTERNAL_URL` is silently ignored.** GoTrue reads this one
+   key as bare `API_EXTERNAL_URL` — no `GOTRUE_` prefix, unlike every other
+   GoTrue env var. Symptom: `dime-gotrue` crash-loops with `{"level":"fatal",
+   "msg":"Failed to load configuration: required key API_EXTERNAL_URL
+   missing value"}`. **Fixed** in `docker-compose.yml`.
+
+3. **RLS policies / triggers must be applied as `supabase_admin`, not
+   `postgres`.** `postgres` is not the table owner (`supabase_admin` is,
+   matching `POSTGRES_USER: supabase_admin`) and isn't a superuser either —
+   `psql -U postgres < schema/003-rls-policies.sql` fails with `must be
+   owner of table portfolios`. Use `psql -U supabase_admin`. Separately:
+   `auth.jwt()`/`auth.uid()` are NOT in the base `supabase/postgres` image —
+   they're created by GoTrue's own first-boot migrations — so
+   `schema/003-rls-policies.sql` can only be applied *after* `auth` has
+   booted once, never during `db`'s own bootstrap.
+
+4. **The hostname `db` becomes ambiguous once a container joins both
+   networks — the one that actually broke production traffic.** `rest`,
+   `auth`, and `app` all need to be reachable *by pharmshift-caddy*, which
+   only lives on pharmshift's `deploy_default` network — so those three
+   services join both `dimeport_default` (this project's own network) and
+   `deploy_default`. But pharmshift's own Postgres service is *also* named
+   `db` internally and is *already* a member of `deploy_default`. Once
+   `dime-rest`/`dime-gotrue` joined that network too, Docker's embedded DNS
+   resolved the bare hostname `db` to `pharmshift-db` instead of this
+   project's own database — symptom was `password authentication failed for
+   user "authenticator"` (a real error, just against the wrong server,
+   which reads exactly like a misconfigured password and isn't). **Fixed**:
+   `PGRST_DB_URI` and `auth`'s `DATABASE_URL` both now target `dime-db` (the
+   unique `container_name`) instead of the ambiguous bare `db`.
+
+   Compounding this: the original fix connected the three containers to
+   `deploy_default` via a one-off `docker network connect` — which does
+   *not* survive the next `docker compose up -d <service>` recreating them
+   (recreation only reattaches networks declared *in the compose file*), so
+   the routing silently broke again on the very next config change. **Fixed
+   properly**: `deploy_default` is now declared `external: true` at the
+   top level, and `rest`/`auth`/`app` each declare
+   `networks: [default, deploy_default]` in the compose file itself — this
+   is now automatic on every recreation, not a step to remember.
 
 ## What's here
 
 ```
 deploy/
-  docker-compose.yml       dime-db, dime-rest, dime-gotrue, dime-notify, dime-app
+  docker-compose.yml       dime-db, dime-rest, dime-gotrue, dime-notify, dime-app — name: dimeport pinned;
+                            rest/auth/app declare deploy_default (external) alongside default
   db-init/                 Postgres role/JWT/webhook-secret bootstrap (runs once, on first `db` start)
   schema/
-    zzz-portfolios-transactions.sql   portfolios + transactions tables, RLS (auto-applied with db-init)
-    002-signup-webhook-trigger.sql    auth.users trigger -> dime-notify (apply MANUALLY, see step 5 below)
-  notify/                  admin signup notification receiver (Phase 2)
-  app/                     static-file Caddy for the built SPA (Phase 6)
-  caddy-site-block.txt     what to add to pharmshift's shared Caddyfile — not applied automatically
-  backup.sh + cron.d/      nightly pg_dump (Phase 7)
+    zzz-portfolios-transactions.sql   tables, indexes, RLS *enabled* (no policies yet), grants — auto-applied with db-init
+    003-rls-policies.sql              the actual RLS policies — applied as supabase_admin, after auth's first boot
+    002-signup-webhook-trigger.sql    auth.users trigger -> dime-notify — applied after auth's first boot
+  notify/                  admin signup notification receiver — confirmed sending real mail via Gmail SMTP
+  app/                     static-file Caddy for the built SPA — confirmed serving the configured (non-seed) build
+  caddy-site-block.txt     the block now live in pharmshift's Caddyfile (applied 2026-08-05, reload not restart)
+  backup.sh + cron.d/      nightly pg_dump — not yet installed, needs BACKUP_REMOTE_DEST
   generate-keys.mjs        JWT_SECRET / ANON_KEY / SERVICE_ROLE_KEY / WEBHOOK_SECRET generator
   .env.example             copy to deploy/.env and fill in
 ```
 
-## Still blocked on (see the plan's "Open questions")
+## Still blocked on
 
-- **VPS capacity confirmation** — the plan's numbers come from `VPS-INFRA.md`
-  (2026-08-02 snapshot: 2 vCPU, ~6.5Gi RAM available, no swap), not a live
-  check. Run `ssh -i ~/.ssh/pharmshift_hostinger_vps codex@187.77.114.175
-  'free -m; docker stats --no-stream; df -h /'` before Phase 0.
-- **Subdomain name** — `DOMAIN` in `.env.example` is a placeholder
-  (`dime.codex074.tech`). Confirm before generating the Google OAuth
-  redirect URI or the Caddy site block.
-- **Google OAuth client** — console step only the account owner can do;
-  needed before `auth` (GoTrue) can actually authenticate anyone.
-- **SMTP credentials** — needed by both GoTrue (email/password
-  confirmation/reset mail) and `dime-notify` (admin signup alerts to
-  `trd.a.titans@gmail.com`).
 - **Off-box backup destination** — `backup.sh` refuses to pretend a
   same-disk dump is a backup; `BACKUP_REMOTE_DEST` (passed via the cron
-  line, see `cron.d/dimeport`) is a placeholder until this is decided.
-- **`pg_net` availability is unconfirmed** on the pinned
-  `supabase/postgres:17.6.1.136` image — step 5 below is the check.
+  line, see `cron.d/dimeport`) is a placeholder until this is decided. This
+  is the only remaining step before the deploy is fully complete per the
+  original plan.
 
-## Run order (once the above are resolved)
+## Run order (all done except the last step)
 
-1. `node deploy/generate-keys.mjs` → paste output into `deploy/.env` (copy
-   from `deploy/.env.example` first), then fill in `DOMAIN`,
-   `GOOGLE_CLIENT_ID`/`SECRET`, SMTP settings, `ADMIN_EMAIL`.
-2. On the VPS: `mkdir -p /home/codex/dimeport` and rsync this `deploy/`
-   directory there (mirrors how pharmshift is deployed — rsynced, not
-   git-cloned, per `VPS-INFRA.md`), then rsync the rest of the repo
-   alongside it (`dime-app`'s build needs the full source tree, not just
-   `deploy/`, since its Dockerfile context is `..`).
-3. `cd /home/codex/dimeport/deploy && docker compose up -d db` — wait for
-   healthy, then confirm the RLS helper functions and our own tables both
-   exist (this is the check that discriminates "the schema design works"
-   from "the whole RLS approach needs rethinking" — do this before anything
-   else):
+1. ~~`node deploy/generate-keys.mjs`~~ — done, on the VPS itself via a
+   throwaway `docker run node:20-alpine`, so the generated secrets never
+   touched a local machine. `deploy/.env` exists on the VPS (mode 600) with
+   every value filled in, including SMTP (Gmail app password) and Google
+   OAuth. Fill in future secrets the same way — directly on the VPS
+   (`nano /home/codex/dimeport/deploy/.env`), never round-tripped through a
+   local file.
+2. ~~rsync `deploy/` + repo to the VPS~~ — done
+   (`/home/codex/dimeport/`). Re-run
+   `rsync -az --delete -e "ssh -i ~/.ssh/pharmshift_hostinger_vps" --exclude node_modules --exclude dist --exclude .git --exclude serviceAccountKey.json --exclude deploy/.env ./ codex@187.77.114.175:/home/codex/dimeport/`
+   after any local change that needs to reach the VPS — note the
+   `--exclude deploy/.env`, or a plain `rsync --delete` without it will
+   delete the live secrets file.
+3. ~~`docker compose up -d`~~ (all five services) — done, all healthy. See
+   gotcha #1 for why the very first attempt needed a second try.
+4. ~~Apply RLS policies + signup trigger~~ — done, as `supabase_admin` (see
+   gotcha #3):
    ```
-   docker exec dime-db psql -U postgres -c '\df auth.jwt'
-   docker exec dime-db psql -U postgres -c '\dt public.*'
+   docker exec -i dime-db psql -U supabase_admin -d postgres < schema/003-rls-policies.sql
+   docker exec -i dime-db psql -U supabase_admin -d postgres < schema/002-signup-webhook-trigger.sql
    ```
-4. `docker compose up -d rest auth notify` — confirm `dime-gotrue`'s health
-   endpoint responds and it created its own tables in the `auth` schema:
-   `docker exec dime-db psql -U postgres -c '\dt auth.*'` (expect `users`,
-   `sessions`, `identities`, etc. — this table only exists *after* GoTrue's
-   first successful boot, which is why step 5 can't run any earlier).
-5. Apply the signup-notification trigger (not auto-run — see the comment at
-   the top of `schema/002-signup-webhook-trigger.sql` for why):
-   ```
-   docker exec -i dime-db psql -U postgres -d postgres \
-     < schema/002-signup-webhook-trigger.sql
-   ```
-   If `create extension pg_net` errors here, that's the "pg_net
-   availability unconfirmed" risk above resolving one way or the other —
-   don't guess past it, re-read the error before continuing.
-6. `docker compose up -d app`.
-7. Apply `deploy/caddy-site-block.txt` to pharmshift's Caddyfile (manual —
-   see that file for exact steps) and add the Cloudflare DNS record.
-8. Verify end-to-end: sign in with Google, sign up with email/password,
-   confirm the admin notification email lands at `trd.a.titans@gmail.com`
-   for both, then confirm a portfolio write round-trips through PostgREST
-   with RLS enforced (a second account must not see the first's data).
-9. Install `deploy/cron.d/dimeport` (`sudo cp ... /etc/cron.d/dimeport`,
-   filling in `__BACKUP_REMOTE_DEST__` first) and confirm `deploy/backup.sh`
-   produces a dump on the next 03:00 run.
+   Confirmed via `select policyname, roles from pg_policies` and
+   `\d auth.users`'s trigger list. Also found and fixed live: the base
+   image grants `anon` full table privileges on every new `public` table by
+   default (confirmed via `\dp public.portfolios` showing `anon=arwdDxtm`)
+   — RLS still correctly blocked `anon` regardless (a real row was
+   invisible to an unauthenticated SELECT; an unauthenticated INSERT got
+   `"new row violates row-level security policy"`), but
+   `schema/zzz-portfolios-transactions.sql` now also has an explicit
+   `revoke all ... from anon` for defense in depth — unauthenticated
+   requests now get an explicit `401 permission denied` instead of an
+   ambiguous `200 []`.
+5. ~~Apply `deploy/caddy-site-block.txt` to pharmshift's Caddyfile~~ — done
+   (2026-08-05). Backed up the original file first
+   (`Caddyfile.bak.<timestamp>` in `/home/codex/pharmshift/deploy/`),
+   validated with `docker exec pharmshift-caddy caddy validate` before
+   reloading, reloaded (not restarted) with
+   `docker exec pharmshift-caddy caddy reload --config /etc/caddy/Caddyfile`.
+   Confirmed pharmshift's own site unaffected throughout.
+6. ~~Verify end-to-end~~ — done, through the real external URL: signup,
+   sign-in, RLS-scoped insert/read, cross-account isolation, and the full
+   admin-notify chain landing a real email. See "Status" above.
+7. **Not yet done** — install `deploy/cron.d/dimeport`
+   (`sudo cp ... /etc/cron.d/dimeport`, filling in `__BACKUP_REMOTE_DEST__`
+   first) and confirm `deploy/backup.sh` produces a dump on the next 03:00
+   run. Blocked on deciding where backups should actually land.
 
-Phases 3 (rewiring `usePortfolioState.ts`/`useAuth.ts`), 4 (data migration
-from Firestore), 5 (repointing `scripts/*.mjs`), and 9 (decommissioning
-Firebase) are app-code changes, not infra — tracked in the plan doc, not
-here.
+Phases 3 (rewiring `usePortfolioState.ts`/`useAuth.ts`) and 6 (hosting +
+Caddy cutover) are complete. Phase 4 (data migration from Firestore), 5
+(repointing `scripts/*.mjs` — mostly N/A per the plan's own correction), and
+9 (decommissioning Firebase) are not started — Phase 4 in particular still
+needs its own careful pass since it's the one phase that can destroy real
+user data on a mistake.

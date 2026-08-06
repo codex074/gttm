@@ -16,12 +16,30 @@
 #     later the same way if wanted (bind 127.0.0.1 only, no public exposure).
 #
 # This is a SEPARATE project from pharmshift's stack — own containers
-# (`dime-*` prefix), own Postgres instance, own internal docker network.
-# Per VPS-INFRA.md's naming convention, do not reuse pharmshift's
-# `deploy_default` network for these internal services.
+# (`dime-*` prefix), own Postgres instance, own internal docker network
+# (`default`, i.e. `dimeport_default`). `db` and `notify` live there only.
+# `app`/`rest`/`auth` additionally join pharmshift's `deploy_default` network
+# (declared as `external` below) purely so pharmshift-caddy can reach them
+# by name — see ../caddy-site-block.txt. This does NOT reuse deploy_default
+# for internal dime-to-dime traffic (that's still `default`/`dimeport_default`
+# exclusively) — see the hostname-collision comments on PGRST_DB_URI/
+# DATABASE_URL below for exactly why that distinction matters.
 #
 # Requires a `.env` file here — copy `.env.example` and fill in real values
 # (see generate-keys.mjs for JWT_SECRET/ANON_KEY/SERVICE_ROLE_KEY).
+#
+# `name:` is pinned explicitly and MUST stay pinned — without it, Compose
+# defaults the project name to this directory's basename ("deploy"), which
+# is IDENTICAL to pharmshift's compose directory basename
+# (/home/codex/pharmshift/deploy also resolves to project "deploy"). That
+# collision is not hypothetical: it happened once (2026-08-05) — `docker
+# compose up -d db` run from here recreated pharmshift's live `pharmshift-db`
+# container under this file's `db` service identity, because Compose saw
+# both directories as the same project. Pharmshift's data was recovered
+# (Postgres doesn't rerun init scripts against a non-empty volume, and
+# their own `docker compose up -d db` reclaimed the container/volume), but
+# do not remove this line to "clean up" the compose file.
+name: dimeport
 
 services:
   db:
@@ -34,11 +52,19 @@ services:
       - ./db-init/03-webhook-secret.sql:/docker-entrypoint-initdb.d/init-scripts/03-webhook-secret.sql:ro
       # Single-file mounts, NOT a directory mount over migrations/ — that
       # directory already ships the image's own bundled migrations (the
-      # ones that create the `auth`/`extensions` schemas and the
-      # auth.jwt()/auth.uid() helpers our RLS policies below depend on). A
-      # directory bind mount would replace that content instead of adding
-      # to it. `zzz-` sorts after the image's own (lower-prefixed) files so
-      # this runs last, once those helpers already exist.
+      # ones that create the `auth`/`extensions` schemas, roles like
+      # `supabase_auth_admin`, and the `pg_net` extension). A directory bind
+      # mount would replace that content instead of adding to it. `zzz-`
+      # sorts after the image's own (lower-prefixed) files so this runs
+      # last, once those exist.
+      #
+      # NOTE: `auth.jwt()`/`auth.uid()` are NOT among what this image
+      # bundles — confirmed live (2026-08-05): a fresh `dime-db`, before
+      # `auth` (GoTrue) had ever started, had `auth` as an empty schema with
+      # zero functions in it. Those helpers come from GoTrue's own
+      # first-boot migrations instead, which is why the RLS policies that
+      # need them live in schema/003-rls-policies.sql (applied manually,
+      # after `auth` boots) rather than in this auto-mounted file.
       - ./schema/zzz-portfolios-transactions.sql:/docker-entrypoint-initdb.d/migrations/zzz-portfolios-transactions.sql:ro
       # Named volume, NOT a container layer — `docker compose down` must
       # never take portfolio/transaction data with it.
@@ -81,7 +107,17 @@ services:
       timeout: 5s
       retries: 3
     environment:
-      PGRST_DB_URI: postgres://authenticator:${POSTGRES_PASSWORD}@db:${POSTGRES_PORT}/${POSTGRES_DB}
+      # `dime-db`, not the bare service name `db` — confirmed live
+      # (2026-08-05): once this container also joins `deploy_default` (so
+      # Caddy can reach it, see ../caddy-site-block.txt), the hostname `db`
+      # becomes ambiguous — pharmshift's own db service is ALSO named `db`
+      # and is already a member of `deploy_default`, so Docker's embedded
+      # DNS resolved `db` to `pharmshift-db` instead of this project's own
+      # database, causing "password authentication failed for user
+      # authenticator" (real error, wrong server, not a bad password).
+      # `dime-db` is this container's `container_name` — unique regardless
+      # of which other networks either container joins.
+      PGRST_DB_URI: postgres://authenticator:${POSTGRES_PASSWORD}@dime-db:${POSTGRES_PORT}/${POSTGRES_DB}
       PGRST_DB_SCHEMAS: public
       PGRST_DB_ANON_ROLE: anon
       PGRST_DB_USE_LEGACY_GUCS: "false"
@@ -91,6 +127,16 @@ services:
       PGRST_APP_SETTINGS_JWT_SECRET: ${JWT_SECRET}
       PGRST_APP_SETTINGS_JWT_EXP: ${JWT_EXPIRY}
     command: ["postgrest"]
+    # Declared here (not just `docker network connect` after the fact) so
+    # this survives every future recreation of this container — a manual
+    # `network connect` is silently dropped the next time `docker compose
+    # up -d rest` recreates it, which bit this exact service live
+    # (2026-08-05): pharmshift-caddy could no longer reach it until
+    # reconnected by hand. `default` must be listed explicitly once any
+    # `networks:` key is present, or Compose stops auto-attaching it.
+    networks:
+      - default
+      - deploy_default
 
   auth:
     # GoTrue — new to this VPS. pharmshift's stack (the only proven reference
@@ -116,13 +162,22 @@ services:
       # ../caddy-site-block.txt) — this is what it uses to build the URLs
       # embedded in confirmation/reset emails and the OAuth handshake.
       # Without it (or with the bare domain instead), those links 404.
-      GOTRUE_API_EXTERNAL_URL: https://${DOMAIN}/auth/v1
+      #
+      # NO `GOTRUE_` prefix on this one specifically — confirmed live
+      # (2026-08-05): `GOTRUE_API_EXTERNAL_URL` is silently ignored and
+      # GoTrue crash-loops with "Failed to load configuration: required key
+      # API_EXTERNAL_URL missing value". Every other key in this block does
+      # use the `GOTRUE_` prefix; this is the one documented exception.
+      API_EXTERNAL_URL: https://${DOMAIN}/auth/v1
       GOTRUE_SITE_URL: https://${DOMAIN}
       GOTRUE_URI_ALLOW_LIST: https://${DOMAIN}/*
       GOTRUE_DISABLE_SIGNUP: "false"
 
       GOTRUE_DB_DRIVER: postgres
-      DATABASE_URL: postgres://supabase_auth_admin:${POSTGRES_PASSWORD}@db:${POSTGRES_PORT}/${POSTGRES_DB}
+      # `dime-db`, not bare `db` — same ambiguous-hostname bug as `rest`'s
+      # PGRST_DB_URI above once this container also joins `deploy_default`;
+      # see that comment for the full explanation.
+      DATABASE_URL: postgres://supabase_auth_admin:${POSTGRES_PASSWORD}@dime-db:${POSTGRES_PORT}/${POSTGRES_DB}
 
       GOTRUE_JWT_SECRET: ${JWT_SECRET}
       GOTRUE_JWT_EXP: ${JWT_EXPIRY}
@@ -159,6 +214,10 @@ services:
       # after GoTrue's first boot — see deploy/README.md), which fires
       # regardless of GoTrue's webhook config format since GoTrue has to
       # write that row for every signup either way.
+    # See the identical `networks:` comment on `rest` above — same reason.
+    networks:
+      - default
+      - deploy_default
 
   notify:
     # Tiny internal-only HTTP receiver — turns the `auth.users` insert
@@ -183,19 +242,27 @@ services:
     # the SPA fallback + cache headers (see app/Caddyfile) — the shared
     # pharmshift Caddy instance still owns TLS/80/443 and reverse-proxies to
     # this container by name (see ../caddy-site-block.txt).
-    #
-    # No build.args yet — Vite bakes VITE_* in at build time, so until
-    # Phase 3 (rewiring usePortfolioState.ts/useAuth.ts off Firebase) lands,
-    # this image builds with isFirebaseConfigured === false and serves seed
-    # data only. That's fine for a Phase 0/6 smoke test of the container/
-    # Caddy plumbing; add args: { VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY }
-    # here once Phase 3 ships.
     container_name: dime-app
     build:
       context: ..
       dockerfile: deploy/app/Dockerfile
+      args:
+        VITE_SUPABASE_URL: https://${DOMAIN}
+        VITE_SUPABASE_ANON_KEY: ${ANON_KEY}
     restart: unless-stopped
+    # See the identical `networks:` comment on `rest` above — same reason.
+    networks:
+      - default
+      - deploy_default
 
 volumes:
   db-data:
   db-config:
+
+networks:
+  default:
+  # Already exists — created by pharmshift's own compose project. Declaring
+  # it `external` here means this file only ever *joins* it, never creates/
+  # owns/removes it — `docker compose down` on this project won't touch it.
+  deploy_default:
+    external: true

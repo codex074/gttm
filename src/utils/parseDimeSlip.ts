@@ -20,6 +20,8 @@ export interface DimeSlipParseResult {
   shares: number | null;
   fee: number | null;
   amount: number | null;
+  dateISO: string | null;
+  time: string | null;
   confident: boolean;
   warnings: string[];
 }
@@ -73,7 +75,7 @@ export function parseDimeSlipText(rawText: string): DimeSlipParseResult {
   const vatIdx = lines.findIndex((l) => /\bVAT\b/i.test(l));
   if (vatIdx === -1) {
     warnings.push('ไม่พบภาษีมูลค่าเพิ่ม (VAT) — อ่านสลิปไม่สำเร็จ');
-    return { type, sym, price: null, shares: null, fee: null, amount: null, confident: false, warnings };
+    return { type, sym, price: null, shares: null, fee: null, amount: null, dateISO: null, time: null, confident: false, warnings };
   }
   const vat = lastNumberIn(lines[vatIdx]);
   const commission = vatIdx >= 1 ? lastNumberIn(lines[vatIdx - 1]) : null;
@@ -122,10 +124,113 @@ export function parseDimeSlipText(rawText: string): DimeSlipParseResult {
   }
 
   const confident = Boolean(sym && price && shares && amount != null && warnings.length === 0);
-  return { type, sym, price, shares, fee, amount, confident, warnings };
+  return { type, sym, price, shares, fee, amount, dateISO: null, time: null, confident, warnings };
 }
 
-export async function ocrDimeSlipImage(file: File, onProgress?: (percent: number) => void): Promise<string> {
+export interface SlipOcrResult {
+  text: string;
+  dateISO: string | null;
+  time: string | null;
+}
+
+// "วันที่ส่งคำสั่ง" survives OCR as unusable Thai transliteration noise (see the note
+// at the top of this file), but the numbers around it — day, 2-digit Buddhist year,
+// and time — are plain digits and read reliably. The month abbreviation is the only
+// piece that needs the actual Thai glyphs, so it gets a second, targeted OCR pass
+// with the "tha" model cropped to just that word (via Tesseract's `rectangle` option,
+// no image manipulation needed), fuzzy-matched against the 12 known abbreviations —
+// verified against two real slips, the same real label OCR'd differently between them
+// (single-character substitutions), so an exact-string dictionary would silently pick
+// the wrong month; edit-distance nearest-match tolerates that noise and simply declines
+// to fill the date when the result is ambiguous or too far from every candidate.
+const THAI_MONTH_ABBR: Array<[string, string]> = [
+  ['ม.ค.', '01'], ['ก.พ.', '02'], ['มี.ค.', '03'], ['เม.ย.', '04'],
+  ['พ.ค.', '05'], ['มิ.ย.', '06'], ['ก.ค.', '07'], ['ส.ค.', '08'],
+  ['ก.ย.', '09'], ['ต.ค.', '10'], ['พ.ย.', '11'], ['ธ.ค.', '12'],
+];
+const MONTH_MATCH_MAX_DISTANCE = 2;
+// Spacing around the month token and the dash is inconsistent between OCR runs —
+// sometimes "4 a.n. 69 - 00:45", sometimes "4a.n.69-00:52" with no spaces at all —
+// so every separator is \s* (optional), and the month fragment is bounded by
+// "anything that isn't a digit or whitespace" rather than requiring surrounding gaps.
+const ORDER_DATETIME_LINE = /(\d{1,2})\s*([^\d\s]+)\s*(\d{2})\s*-\s*(\d{1,2}):(\d{2})/;
+
+function levenshtein(a: string, b: string): number {
+  const dp: number[][] = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
+  for (let i = 0; i <= a.length; i++) dp[i][0] = i;
+  for (let j = 0; j <= b.length; j++) dp[0][j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      dp[i][j] = a[i - 1] === b[j - 1] ? dp[i - 1][j - 1] : 1 + Math.min(dp[i - 1][j], dp[i][j - 1], dp[i - 1][j - 1]);
+    }
+  }
+  return dp[a.length][b.length];
+}
+
+function matchThaiMonth(ocrFragment: string): string | null {
+  // Drop anything that isn't Thai script or a dot — stray Latin/digits/symbols the
+  // crop sometimes picks up at its edges would otherwise pollute the edit distance.
+  const cleaned = ocrFragment.replace(/[^฀-๿.]/g, '');
+  if (!cleaned) return null;
+  const ranked = THAI_MONTH_ABBR
+    .map(([abbr, month]) => ({ month, distance: levenshtein(cleaned, abbr) }))
+    .sort((a, b) => a.distance - b.distance);
+  const [best, runnerUp] = ranked;
+  if (best.distance > MONTH_MATCH_MAX_DISTANCE) return null;
+  if (runnerUp && runnerUp.distance === best.distance) return null;
+  return best.month;
+}
+
+async function resolveOrderDateTime(Tesseract: typeof import('tesseract.js'), file: File, page: Tesseract.Page): Promise<{ dateISO: string | null; time: string | null }> {
+  const lines = (page.blocks ?? []).flatMap((block) => block.paragraphs).flatMap((paragraph) => paragraph.lines);
+  for (const line of lines) {
+    const match = line.text.match(ORDER_DATETIME_LINE);
+    if (!match) continue;
+    const [, day, monthRaw, year2, hh, mm] = match;
+    const time = `${hh.padStart(2, '0')}:${mm}`;
+
+    // Spacing collapses unpredictably (see the regex comment above) — sometimes the
+    // whole "4a.n.69-00:52u." fragment OCRs as a single Tesseract word, so an exact
+    // match on just the month substring can miss; falling back to "contains" still
+    // finds it (and matchThaiMonth's Thai-only filter discards the extra digits/dash
+    // that come along for the ride in that wider crop).
+    // Everything from here on is a best-effort enhancement layered on top of a
+    // `time` we've already reliably parsed — a second Tesseract worker means a
+    // second point of failure (e.g. fetching tha.traineddata for the first time
+    // fails offline). None of that should cost the caller the `time` we already
+    // have, so any failure here degrades to "no date" rather than propagating
+    // and discarding the whole (otherwise-successful) OCR result upstream.
+    try {
+      const monthWord = line.words.find((word) => word.text === monthRaw)
+        ?? line.words.find((word) => word.text.includes(monthRaw));
+      if (!monthWord) return { dateISO: null, time };
+
+      const pad = 8;
+      const rectangle = {
+        left: Math.max(0, monthWord.bbox.x0 - pad),
+        top: Math.max(0, monthWord.bbox.y0 - pad),
+        width: (monthWord.bbox.x1 - monthWord.bbox.x0) + pad * 2,
+        height: (monthWord.bbox.y1 - monthWord.bbox.y0) + pad * 2,
+      };
+      const thaiWorker = await Tesseract.createWorker('tha');
+      try {
+        await thaiWorker.setParameters({ tessedit_pageseg_mode: Tesseract.PSM.SINGLE_WORD });
+        const { data: monthPage } = await thaiWorker.recognize(file, { rectangle });
+        const month = matchThaiMonth(monthPage.text);
+        if (!month) return { dateISO: null, time };
+        const buddhistYear = 2500 + parseInt(year2, 10);
+        return { dateISO: `${buddhistYear - 543}-${month}-${day.padStart(2, '0')}`, time };
+      } finally {
+        await thaiWorker.terminate();
+      }
+    } catch {
+      return { dateISO: null, time };
+    }
+  }
+  return { dateISO: null, time: null };
+}
+
+export async function ocrDimeSlipImage(file: File, onProgress?: (percent: number) => void): Promise<SlipOcrResult> {
   const Tesseract = await import('tesseract.js');
   const worker = await Tesseract.createWorker('eng', undefined, {
     logger: (m) => {
@@ -133,8 +238,9 @@ export async function ocrDimeSlipImage(file: File, onProgress?: (percent: number
     },
   });
   try {
-    const { data } = await worker.recognize(file);
-    return data.text;
+    const { data } = await worker.recognize(file, {}, { blocks: true });
+    const { dateISO, time } = await resolveOrderDateTime(Tesseract, file, data);
+    return { text: data.text, dateISO, time };
   } finally {
     await worker.terminate();
   }

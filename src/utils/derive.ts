@@ -84,9 +84,15 @@ export interface PlBar {
 export interface YTick { y: string; ty: string; label: string; }
 export interface XTick { x: string; label: string; }
 
+export interface ChartPoint {
+  x: number;
+  y: number;
+  valueF: string;
+  dateLabel: string;
+}
+
 export interface ChartData {
   valuePath: string;
-  investPath: string;
   areaPath: string;
   yTicks: YTick[];
   xTicks: XTick[];
@@ -96,6 +102,7 @@ export interface ChartData {
   lastValueF: string;
   pointCount: number;
   historyMonthCount: number;
+  points: ChartPoint[];
 }
 
 export interface TxRowView {
@@ -173,16 +180,16 @@ export interface DerivedPortfolio {
   plF: string;
   plPctF: string;
   plColor: string;
-  investedAllF: string;
-  investedAllUSD: number;
-  investedAllUSDF: string;
+  costAllF: string;
+  costAllUSD: number;
+  costAllUSDF: string;
   feeAllTHB: number;
   feeAllTHBF: string;
   feeAllUSD: number;
   feeAllUSDF: string;
   taxSavingFundTotal: number;
   taxSavingFundTotalF: string;
-  investedScopedF: string;
+  costScopedF: string;
   realizedScoped: number;
   realizedScopedF: string;
   divTotal: number;
@@ -306,6 +313,11 @@ function chartDateLabel(iso: string, includeYear: boolean): string {
   return `${day} ${chartMonths[month - 1]}`;
 }
 
+function chartDateLabelFull(iso: string): string {
+  const [year, month, day] = iso.split('-').map(Number);
+  return `${day} ${chartMonths[month - 1]} ${year + 543}`;
+}
+
 function compactTHB(value: number): string {
   if (Math.abs(value) >= 1_000_000) return `฿${(value / 1_000_000).toFixed(1)}ล.`;
   if (Math.abs(value) >= 1_000) return `฿${(value / 1_000).toFixed(0)}k`;
@@ -349,16 +361,9 @@ function buildLiveChart(
   // by walking backward from today's totals, so every historical point is an estimate,
   // not a stored snapshot — it uses today's FX for every past USD position (labeled
   // above) and falls back to the latest known price for months with no recorded
-  // history. `state.investedAll` is now always derived with the *same* current-fx
-  // formula as `allBuys` below (see transactions.ts's recomputePortfolio), which
-  // removes the FX-drift bias that used to make `invested` silently clamp to 0 here —
-  // but the backward reconstruction itself remains an approximation.
+  // history.
   const allCashFlow = txs.reduce((sum, tx) => sum + toTHB(tx.cash, tx.ccy, fx), 0);
-  const allBuys = txs
-    .filter((tx) => tx.type === 'ซื้อ')
-    .reduce((sum, tx) => sum + toTHB(tx.amount, tx.ccy, fx), 0);
   let cash = cashTHB - allCashFlow;
-  let invested = Math.max(0, state.investedAll - allBuys);
   let txIndex = 0;
   const lastTradePrices = new Map<string, number>();
 
@@ -379,7 +384,6 @@ function buildLiveChart(
   }, 0);
 
   const valueSeries: number[] = [];
-  const investSeries: number[] = [];
   dates.forEach((date) => {
     while (txIndex < txs.length && txs[txIndex].dtISO <= date) {
       const tx = txs[txIndex];
@@ -387,21 +391,18 @@ function buildLiveChart(
       if (tx.sym && tx.price > 0) lastTradePrices.set(tx.sym, tx.price);
       if (tx.type === 'ซื้อ') {
         shares.set(tx.sym, (shares.get(tx.sym) ?? 0) + tx.shares);
-        invested += toTHB(tx.amount, tx.ccy, fx);
       } else if (tx.type === 'ขาย') {
         shares.set(tx.sym, Math.max(0, (shares.get(tx.sym) ?? 0) - tx.shares));
       }
       txIndex += 1;
     }
     valueSeries.push(Math.max(0, portfolioValueAt(date)));
-    investSeries.push(Math.max(0, invested));
   });
 
   if (range.end === todayISO()) valueSeries[valueSeries.length - 1] = totalTHB;
 
-  const allValues = [...valueSeries, ...investSeries];
-  const rawMin = Math.min(...allValues);
-  const rawMax = Math.max(...allValues);
+  const rawMin = Math.min(...valueSeries);
+  const rawMax = Math.max(...valueSeries);
   const rawSpan = Math.max(rawMax - rawMin, rawMax * 0.08, 1);
   const minV = Math.max(0, rawMin - rawSpan * 0.18);
   const maxV = rawMax + rawSpan * 0.18;
@@ -409,7 +410,6 @@ function buildLiveChart(
   const xs = (i: number) => X0 + (X1 - X0) * i / Math.max(valueSeries.length - 1, 1);
   const ys = (value: number) => Y0 - (Y0 - Y1) * (value - minV) / Math.max(maxV - minV, 1);
   const valuePath = buildPath(valueSeries, xs, ys);
-  const investPath = buildPath(investSeries, xs, ys);
   const areaPath = `${valuePath} L${X1},${Y0} L${X0},${Y0} Z`;
   const yTicks: YTick[] = [0, .25, .5, .75, 1].map((fraction) => {
     const value = minV + (maxV - minV) * fraction;
@@ -424,10 +424,15 @@ function buildLiveChart(
     label: chartDateLabel(dates[index], range.interval === 'month'),
   }));
   const lastIndex = valueSeries.length - 1;
+  const points: ChartPoint[] = valueSeries.map((value, i) => ({
+    x: xs(i),
+    y: ys(value),
+    valueF: f0(value),
+    dateLabel: chartDateLabelFull(dates[i]),
+  }));
 
   return {
     valuePath,
-    investPath,
     areaPath,
     yTicks,
     xTicks,
@@ -437,6 +442,7 @@ function buildLiveChart(
     lastValueF: f0(valueSeries[lastIndex]),
     pointCount: valueSeries.length,
     historyMonthCount: historyMonths.length,
+    points,
   };
 }
 
@@ -662,6 +668,7 @@ export function derivePortfolio(state: PortfolioState): DerivedPortfolio {
     + state.cash
       .filter((c) => c.ccy === 'USD')
       .reduce((sum, c) => sum + c.amount, 0);
+  const costAllUSD = rows.filter((r) => r.ccy === 'USD').reduce((sum, r) => sum + r.cost, 0);
   const plTHB = investTHB - costTHB;
   const plPct = costTHB > 0 ? (plTHB / costTHB) * 100 : 0;
   const xirrRate = computeXirr(state.txs, fx, investTHB);
@@ -678,15 +685,6 @@ export function derivePortfolio(state: PortfolioState): DerivedPortfolio {
       `${right.dtISO}T${right.time}-${String(right.no).padStart(10, '0')}`
         .localeCompare(`${left.dtISO}T${left.time}-${String(left.no).padStart(10, '0')}`)
     ));
-  const investedScoped = state.yearFilter === 'ทั้งหมด'
-    ? state.investedAll
-    : scopeTxs.filter((tx) => tx.type === 'ซื้อ').reduce((sum, tx) => sum + toTHB(tx.amount, tx.ccy, fx), 0);
-  const investedAllTHB = state.txs
-    .filter((tx) => tx.type === 'ซื้อ' && tx.ccy === 'THB')
-    .reduce((sum, tx) => sum + tx.amount, 0);
-  const investedAllUSD = state.txs
-    .filter((tx) => tx.type === 'ซื้อ' && tx.ccy === 'USD')
-    .reduce((sum, tx) => sum + tx.amount, 0);
   const feeAllTHB = state.txs
     .filter((tx) => (tx.type === 'ซื้อ' || tx.type === 'ขาย') && tx.ccy === 'THB')
     .reduce((sum, tx) => sum + tx.fee, 0);
@@ -827,16 +825,16 @@ export function derivePortfolio(state: PortfolioState): DerivedPortfolio {
     plF: signedTHB(plTHB),
     plPctF: (plPct >= 0 ? '+' : '−') + f2(Math.abs(plPct)) + '%',
     plColor: plTHB >= 0 ? '#27AE60' : '#E74C3C',
-    investedAllF: f0(investedAllTHB),
-    investedAllUSD,
-    investedAllUSDF: f2(investedAllUSD),
+    costAllF: f0(costTHB),
+    costAllUSD,
+    costAllUSDF: f2(costAllUSD),
     feeAllTHB,
     feeAllTHBF: f0(feeAllTHB),
     feeAllUSD,
     feeAllUSDF: f2(feeAllUSD),
     taxSavingFundTotal,
     taxSavingFundTotalF: f0(taxSavingFundTotal),
-    investedScopedF: f0(investedScoped),
+    costScopedF: f0(scopedCostTHB),
     realizedScoped,
     realizedScopedF: f0(realizedScoped),
     divTotal,

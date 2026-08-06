@@ -1,8 +1,9 @@
 import type { ChangeEvent } from 'react';
 import { clsMeta } from '../data/seed';
 import { SlipUploadCard } from '../components/SlipUploadCard';
+import { useSlipQueue } from '../hooks/useSlipQueue';
 import type { AssetClass, PortfolioState } from '../types';
-import { f0, f4, signedNative, toTHB } from '../utils/format';
+import { f0, f4, nowHHMM, signedNative, toTHB, todayISO } from '../utils/format';
 import type { DimeSlipParseResult } from '../utils/parseDimeSlip';
 
 interface AddTransactionScreenProps {
@@ -12,7 +13,7 @@ interface AddTransactionScreenProps {
   amtMinus: () => void;
   amtPlus: () => void;
   clearForm: () => void;
-  save: () => void;
+  save: () => boolean;
 }
 
 const CLS_ORDER: AssetClass[] = ['stock', 'fund', 'gold', 'cash'];
@@ -62,10 +63,33 @@ export function AddTransactionScreen({ state, setFormField, setFormCls, amtMinus
     setFormField('ccy', 'USD');
     setFormField('type', result.type);
     if (result.sym) setFormField('sym', result.sym);
+    // Always set both explicitly (never leave one unset) — otherwise an unresolved
+    // date/time on this slip would silently keep whatever a *previous* queued
+    // slip left behind, pairing this slip's data with another slip's date or time.
+    // Falling back to today/now matches what these fields would already default
+    // to without this feature, rather than inventing a new guess.
+    setFormField('date', result.dateISO ?? todayISO());
+    setFormField('time', result.time ?? nowHHMM());
     if (result.price != null) setFormField('price', String(result.price));
     if (result.shares != null) setFormField('shares', String(result.shares));
     if (result.fee != null) setFormField('fee', String(result.fee));
     if (result.amount != null) setFormField('amount', String(result.amount));
+  };
+
+  const slipQueue = useSlipQueue(onSlipExtract);
+
+  const onSave = () => {
+    // save() always advances the queue when it succeeds, but a "success" could be an
+    // unrelated transaction the user typed by hand while a slip just happened to be
+    // sitting active (e.g. logging a cash deposit instead of reviewing the queued
+    // trade) — advancing there would silently drop the still-unsaved slip from the
+    // queue. Only treat the save as "done with this slip" when the form still looks
+    // like that slip's own data (same symbol, still a stock trade); anything else
+    // isn't touched, so mismatched saves just leave the item queued for later.
+    const activeSym = slipQueue.activeItem?.result?.sym;
+    const savedTheActiveSlip = !activeSym
+      || (state.form.cls === 'stock' && state.form.sym.trim().toUpperCase() === activeSym.toUpperCase());
+    if (save() && savedTheActiveSlip) slipQueue.advance();
   };
 
   return (
@@ -83,7 +107,12 @@ export function AddTransactionScreen({ state, setFormField, setFormCls, amtMinus
           <span>💡 <b>จำนวนเงิน</b> = ยอดที่จ่าย/ได้รับจริงทั้งหมด (รวมค่าธรรมเนียมตอนซื้อ, หักค่าธรรมเนียมแล้วตอนขาย) — กรอก<b>ค่าธรรมเนียม</b>แยกไว้ ระบบจะคำนวณ<b>จำนวนหน่วย</b>ให้ถูกต้องอัตโนมัติ หรือจะกรอก<b>จำนวนหน่วยจริง</b>เองก็ได้</span>
         </div>
 
-        <SlipUploadCard onExtract={onSlipExtract} />
+        <SlipUploadCard
+          items={slipQueue.items}
+          activeItem={slipQueue.activeItem}
+          onFilesSelected={slipQueue.addFiles}
+          onClear={slipQueue.clearAll}
+        />
 
         <div className="asset-class-picker" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 18 }}>
           {CLS_ORDER.map((cls) => {
@@ -202,7 +231,7 @@ export function AddTransactionScreen({ state, setFormField, setFormCls, amtMinus
         )}
 
         <div className="transaction-actions" style={{ display: 'flex', gap: 12, marginTop: 20, flexWrap: 'wrap' }}>
-          <button className="press95 btn-save" onClick={() => save()} style={{
+          <button className="press95 btn-save" onClick={onSave} style={{
             flex: 1, minWidth: 220, height: 54, border: 'none', borderRadius: 999,
             background: 'linear-gradient(180deg,#FFE47A,#FFD23F)', color: '#6B4D00', font: '600 18px Mitr,sans-serif',
             cursor: 'pointer', boxShadow: '0 4px 20px rgba(255,210,63,.4)', letterSpacing: 1,
